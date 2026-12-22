@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mountain.py"
+version = "0.1.0"
+authors = [
+  { name="Mountain Chat", email="mountainchat@outlook.com" },
+]
+description = "An Official Python SDK For Mountain"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "python-dotenv>=1.2.4",
+]
+keywords = [
+    "sdk",
+    "mountain chat",
+    "mountain"
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+license = "MIT"
+license-files = ["LICEN[CS]E*"]
+
+[project.optional-dependencies]
+test = [
+    "coverage>=7.0"
+]
+
+[project.urls]
+Repository = "https://github.com/Mountain-Chat/mountain.py"
+Issues = "https://github.com/Mountain-Chat/mountain.py/issues"
+Documentation = "https://docs.mountain.rustdactyl.tech/developers/python"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.coverage.run]
+branch = true
+source = ["src/mountain"]
+
+[tool.coverage.xml]
+output = "coverage.xml"
