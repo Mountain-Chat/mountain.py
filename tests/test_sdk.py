@@ -54,6 +54,8 @@ def test_token_can_be_loaded_from_environment_or_passed_explicitly(monkeypatch, 
         load_dotenv(dotenv_path=tmp_path / ".env", override=True)
         bot = Bot()
         assert bot._token == "from-dotenv"
+        with patch.dict(os.environ, {"MOUNTAIN_BOT_TOKEN": "exported-token"}):
+            assert Bot()._token == "exported-token"
         assert Bot("explicit-token")._token == "explicit-token"
 
 
