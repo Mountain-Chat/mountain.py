@@ -69,7 +69,7 @@ events, with parsed `command.name`, `command.arguments`, and `command.prefix` fi
 The default prefix is `/`; bots can change it with `command_prefix("!")`. The bot must
 have the appropriate user installation or server installation and channel permissions.
 
-Gateway events are ordinary dictionaries. `for event in gateway` blocks until events arrive.
+Use `gateway.send_message(...)` for group conversations and `gateway.send_dm(...)` for one-to-one DMs (including bot DMs). Gateway events are ordinary dictionaries. `for event in gateway` blocks until events arrive.
 The SDK handles gateway heartbeats in a background thread. No asyncio, aiohttp, or async
 context managers are required.
 
