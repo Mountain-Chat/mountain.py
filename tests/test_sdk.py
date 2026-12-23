@@ -104,3 +104,19 @@ def test_urls_and_token_requirements():
     with patch.dict(os.environ, {}, clear=True):
         with pytest.raises(MountainError):
             Bot().gateway()
+
+
+def test_bot_command_prefix_read_and_update():
+    bot = Bot(TOKEN, base_url="https://custom.example/api")
+    def fake_urlopen(request, timeout):
+        if request.get_method() == "GET":
+            assert request.full_url == "https://custom.example/api/v1/bot"
+            return Response({"command_prefix": "/"})
+        assert request.get_method() == "PATCH"
+        assert json.loads(request.data.decode()) == {"command_prefix": "!"}
+        return Response({"command_prefix": "!"})
+    with patch("mountain.client.urlopen", fake_urlopen):
+        assert bot.command_prefix() == "/"
+        assert bot.command_prefix("!") == "!"
+    with pytest.raises(ValueError):
+        bot.command_prefix("two words")
