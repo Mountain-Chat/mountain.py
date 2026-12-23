@@ -27,6 +27,9 @@ async def main() -> None:
     async with Client("https://api.example.com", "YOUR_TOKEN") as client:
         print(await client.discover())
         print(await client.me())          # {"id": ..., "type": "user" | "bot", "scopes": [...]}
+        print(await client.user("USER_ID"))
+        print(await client.channels())
+        print(await client.messages("CHANNEL_ID", limit=50))
 
         async with client.gateway() as gateway:
             await gateway.set_presence("online")
@@ -35,6 +38,8 @@ async def main() -> None:
 
 asyncio.run(main())
 ```
+
+Resource helpers: `user(user_id)`, `channels()`, `channel(channel_id)`, and `messages(channel_id, limit=50)`. Profile and conversation access is scope- and membership-checked by the server; message reads return the latest 1–100 messages.
 
 Gateway helpers: `send_dm(channel_id, content)`, `typing_start`, `typing_stop`,
 `set_presence(status)` (`online`, `idle`, `dnd`, `invisible`) and `send(op, data)` for raw events.
