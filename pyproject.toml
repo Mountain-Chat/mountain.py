@@ -4,21 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mountain.py"
-version = "0.3.0"
-authors = [
-  { name="Mountain Chat", email="mountainchat@outlook.com" },
-]
-description = "An Official Python SDK For Mountain"
+version = "0.4.0"
+authors = [{ name="Mountain Chat", email="mountainchat@outlook.com" }]
+description = "An easy-to-use synchronous Python SDK for Mountain"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.10"
 dependencies = [
-    "aiohttp>=3.9",
+    "python-dotenv>=1.0",
+    "websocket-client>=1.8",
 ]
-keywords = [
-    "sdk",
-    "mountain chat",
-    "mountain"
-]
+keywords = ["sdk", "mountain chat", "mountain"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
@@ -27,10 +22,7 @@ license = "MIT"
 license-files = ["LICEN[CS]E*"]
 
 [project.optional-dependencies]
-test = [
-    "coverage>=7.0",
-    "pytest>=8",
-]
+test = ["coverage>=7.0", "pytest>=8"]
 
 [project.urls]
 Repository = "https://github.com/Mountain-Chat/mountain.py"
