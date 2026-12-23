@@ -43,7 +43,7 @@ Resource helpers: `user(user_id)`, `channels()`, `channel(channel_id)`, and `mes
 
 Gateway helpers: `send_dm(channel_id, content)`, `typing_start`, `typing_stop`,
 `set_presence(status)` (`online`, `idle`, `dnd`, `invisible`) and `send(op, data)` for raw events.
-Bot direct messages are accepted only in a one-to-one channel where the bot is a member and the human recipient has installed that bot for personal use; bots cannot send unsolicited DMs. Events are plain dictionaries with `op` and `d` keys.
+Typing and presence operations require a user token. Bot direct messages are accepted only in a one-to-one channel where the bot is a member and the human recipient has installed that bot for personal use; bots cannot send unsolicited DMs. Events are plain dictionaries with `op` and `d` keys.
 
 Errors derive from `MountainError`: `APIError` (has `status`, `code`, `message`) and `GatewayError`.
 
