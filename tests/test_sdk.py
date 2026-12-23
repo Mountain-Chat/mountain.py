@@ -48,12 +48,12 @@ def test_sync_http_methods_and_default_base_url():
 def test_token_can_be_loaded_from_environment_or_passed_explicitly(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text("MOUNTAIN_BOT_TOKEN=from-dotenv\n")
-    monkeypatch.delenv("MOUNTAIN_BOT_TOKEN", raising=False)
     from dotenv import load_dotenv
-    load_dotenv(override=True)
-    bot = Bot()
-    assert bot._token == "from-dotenv"
-    assert Bot("explicit-token")._token == "explicit-token"
+    with patch.dict(os.environ, {}, clear=True):
+        load_dotenv(dotenv_path=tmp_path / ".env", override=True)
+        bot = Bot()
+        assert bot._token == "from-dotenv"
+        assert Bot("explicit-token")._token == "explicit-token"
 
 
 def test_api_error_preserves_code_and_status():
