@@ -112,5 +112,22 @@ def _validate_id(value: str, name: str) -> None:
         raise ValueError(f"{name} must contain 1 to 64 characters")
 
 
-# Backwards-compatible alias. New projects should use Bot().
-Client = Bot
+class Client(Bot):
+    """Compatibility wrapper for the older URL-first Client constructor.
+
+    New code should use Bot(token). Client also accepts Client(token), while
+    existing Client(base_url, token) integrations continue to work.
+    """
+
+    def __init__(
+        self,
+        base_url_or_token: str | None = None,
+        token: str | None = None,
+        *,
+        base_url: str = DEFAULT_BASE_URL,
+        timeout: float = 15.0,
+    ) -> None:
+        if isinstance(base_url_or_token, str) and "://" in base_url_or_token:
+            super().__init__(token, base_url=base_url_or_token, timeout=timeout)
+        else:
+            super().__init__(base_url_or_token or token, base_url=base_url, timeout=timeout)
