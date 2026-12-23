@@ -60,9 +60,9 @@ with bot.gateway() as gateway:
     gateway.send_message("CHANNEL_ID", "Only the recipient sees this.", ephemeral=True)
 ```
 
-Ephemeral messages are delivered only to the other DM participant, are not stored in
-message history, and expire from the live client after 15 minutes. Uploaded attachments
-are not currently supported on ephemeral messages.
+Ephemeral messages are delivered only to the other DM participant and are not stored in
+message history. Events include `expires_at`; recipient clients should remove the message
+when it expires (15 minutes after delivery). Uploaded attachments are not currently supported.
 
 Messages beginning with the configured command prefix are emitted as `command_message`
 events, with parsed `command.name`, `command.arguments`, and `command.prefix` fields.
