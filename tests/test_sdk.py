@@ -33,13 +33,12 @@ class FakeSocket:
 def test_sync_http_methods_and_default_base_url():
     bot = Bot(TOKEN)
     assert bot.base_url == "https://mountain.rustdactyl.tech/api"
-    def fake_urlopen(request, timeout):
-        assert request == "GET"
-        url, kwargs = timeout
+    def fake_request(method, url, **kwargs):
+        assert method == "GET"
         assert url == "https://mountain.rustdactyl.tech/api/v1/auth/me"
         assert kwargs["headers"]["Authorization"] == f"Bearer {TOKEN}"
         return Response({"id": "bot_1", "type": "bot", "scopes": []})
-    with patch("mountain.client.requests.request", fake_urlopen):
+    with patch("mountain.client.requests.request", fake_request):
         assert bot.me()["type"] == "bot"
     assert Client(TOKEN)._token == TOKEN
     assert Client("https://custom.example/api", TOKEN).base_url == "https://custom.example/api"
@@ -109,14 +108,14 @@ def test_urls_and_token_requirements():
 
 def test_bot_command_prefix_read_and_update():
     bot = Bot(TOKEN, base_url="https://custom.example/api")
-    def fake_urlopen(request, timeout):
-        if request.get_method() == "GET":
-            assert request.full_url == "https://custom.example/api/v1/bot"
+    def fake_request(method, url, **kwargs):
+        assert url == "https://custom.example/api/v1/bot"
+        if method == "GET":
             return Response({"command_prefix": "/"})
-        assert request.get_method() == "PATCH"
-        assert json.loads(request.data.decode()) == {"command_prefix": "!"}
+        assert method == "PATCH"
+        assert kwargs["json"] == {"command_prefix": "!"}
         return Response({"command_prefix": "!"})
-    with patch("mountain.client.urlopen", fake_urlopen):
+    with patch("mountain.client.requests.request", fake_request):
         assert bot.command_prefix() == "/"
         assert bot.command_prefix("!") == "!"
     with pytest.raises(ValueError):
