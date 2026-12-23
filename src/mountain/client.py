@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -32,6 +33,7 @@ class Bot:
         base_url: str = DEFAULT_BASE_URL,
         timeout: float = 15.0,
     ) -> None:
+        load_dotenv(Path.cwd() / ".env")
         self.base_url = normalize_base_url(base_url)
         self._token = token or os.getenv("MOUNTAIN_BOT_TOKEN")
         self.timeout = timeout
