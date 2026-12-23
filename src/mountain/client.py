@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from types import TracebackType
 from typing import Any
+from urllib.parse import quote
 
 import aiohttp
 
@@ -84,6 +85,34 @@ class Client:
     async def me(self) -> dict[str, Any]:
         """``GET /v1/auth/me``: the id, type (``user`` or ``bot``) and scopes of the token."""
         return await self.request("GET", "auth/me")
+
+    async def user(self, user_id: str) -> dict[str, Any]:
+        """Read a public profile with ``users:read``; private account fields are omitted."""
+        if not user_id or len(user_id) > 64:
+            raise ValueError("user_id must contain 1 to 64 characters")
+        body = await self.request("GET", f"users/{quote(user_id, safe='')}")
+        return body["user"]
+
+    async def channels(self) -> list[dict[str, Any]]:
+        """List conversations the token's account belongs to (``channels:read``)."""
+        body = await self.request("GET", "channels")
+        return body["channels"]
+
+    async def channel(self, channel_id: str) -> dict[str, Any]:
+        """Read one conversation after the server verifies membership (``channels:read``)."""
+        if not channel_id or len(channel_id) > 64:
+            raise ValueError("channel_id must contain 1 to 64 characters")
+        body = await self.request("GET", f"channels/{quote(channel_id, safe='')}")
+        return body["channel"]
+
+    async def messages(self, channel_id: str, *, limit: int = 50) -> list[dict[str, Any]]:
+        """Read the latest 1–100 messages in a conversation (``messages:read``)."""
+        if not channel_id or len(channel_id) > 64:
+            raise ValueError("channel_id must contain 1 to 64 characters")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("limit must be an integer from 1 to 100")
+        body = await self.request("GET", f"channels/{quote(channel_id, safe='')}/messages?limit={limit}")
+        return body["messages"]
 
     def gateway(self) -> Gateway:
         """A gateway connection that uses this client's address and token."""
