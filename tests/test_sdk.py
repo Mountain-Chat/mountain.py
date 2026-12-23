@@ -1,8 +1,6 @@
 import json
 import os
-from io import BytesIO
 from unittest.mock import patch
-from urllib.error import HTTPError
 
 import pytest
 
@@ -13,12 +11,12 @@ TOKEN = "secret-token"
 
 
 class Response:
-    status = 200
-    def __init__(self, payload):
-        self.payload = json.dumps(payload).encode()
-    def __enter__(self): return self
-    def __exit__(self, *args): return None
-    def read(self): return self.payload
+    status_code = 200
+    reason = "OK"
+    def __init__(self, payload, status_code=200):
+        self.payload = payload
+        self.status_code = status_code
+    def json(self): return self.payload
 
 
 class FakeSocket:
@@ -36,10 +34,12 @@ def test_sync_http_methods_and_default_base_url():
     bot = Bot(TOKEN)
     assert bot.base_url == "https://mountain.rustdactyl.tech/api"
     def fake_urlopen(request, timeout):
-        assert request.full_url == "https://mountain.rustdactyl.tech/api/v1/auth/me"
-        assert request.get_header("Authorization") == f"Bearer {TOKEN}"
+        assert request == "GET"
+        url, kwargs = timeout
+        assert url == "https://mountain.rustdactyl.tech/api/v1/auth/me"
+        assert kwargs["headers"]["Authorization"] == f"Bearer {TOKEN}"
         return Response({"id": "bot_1", "type": "bot", "scopes": []})
-    with patch("mountain.client.urlopen", fake_urlopen):
+    with patch("mountain.client.requests.request", fake_urlopen):
         assert bot.me()["type"] == "bot"
     assert Client(TOKEN)._token == TOKEN
     assert Client("https://custom.example/api", TOKEN).base_url == "https://custom.example/api"
@@ -60,8 +60,9 @@ def test_token_can_be_loaded_from_environment_or_passed_explicitly(monkeypatch, 
 
 
 def test_api_error_preserves_code_and_status():
-    error = HTTPError("https://x", 401, "Unauthorized", {}, BytesIO(b'{"error":{"code":"unauthorized","message":"Bad token"}}'))
-    with patch("mountain.client.urlopen", side_effect=error):
+    response = Response({"error": {"code": "unauthorized", "message": "Bad token"}}, status_code=401)
+    response.reason = "Unauthorized"
+    with patch("mountain.client.requests.request", return_value=response):
         with pytest.raises(APIError) as caught:
             Bot(TOKEN, base_url="https://example.com").me()
     assert caught.value.status == 401
