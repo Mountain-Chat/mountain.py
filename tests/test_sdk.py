@@ -72,8 +72,10 @@ def test_gateway_sync_iteration_and_ephemeral_send():
         gateway = Gateway("https://example.com", TOKEN)
         assert gateway.connect()["heartbeat_interval"] == 60000
         gateway.send_dm("c1", "private", ephemeral=True)
+        gateway.send_message("group_1", "group message")
         assert next(gateway)["op"] == "dm_message"
         assert fake.sent[0] == {"op": "dm_send", "d": {"channel_id": "c1", "content": "private", "ephemeral": True}}
+        assert fake.sent[1] == {"op": "message_send", "d": {"channel_id": "group_1", "content": "group message", "ephemeral": False}}
         gateway.close()
     assert fake.closed
 
