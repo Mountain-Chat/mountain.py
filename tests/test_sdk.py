@@ -41,6 +41,15 @@ def make_app() -> web.Application:
     app.router.add_get("/v1", discovery)
     app.router.add_get("/v1/healthz", health)
     app.router.add_get("/v1/auth/me", me)
+    async def user(request: web.Request) -> web.Response:
+        return web.json_response({"user": {"id": request.match_info["user_id"], "username": "peer"}})
+    async def channels(_: web.Request) -> web.Response:
+        return web.json_response({"channels": [{"id": "c1", "kind": "dm"}]})
+    async def channel_messages(request: web.Request) -> web.Response:
+        return web.json_response({"messages": [{"id": "m1", "text": "hello"}], "limit": int(request.query.get("limit", "50")), "has_more": False})
+    app.router.add_get("/v1/users/{user_id}", user)
+    app.router.add_get("/v1/channels", channels)
+    app.router.add_get("/v1/channels/{channel_id}/messages", channel_messages)
     app.router.add_get("/v1/gateway", gateway)
     return app
 
@@ -63,6 +72,9 @@ def test_http_endpoints() -> None:
             assert (await client.discover())["name"] == "Mountain API"
             assert await client.health() is True
             assert (await client.me())["type"] == "bot"
+            assert (await client.user("peer_1"))["username"] == "peer"
+            assert (await client.channels())[0]["id"] == "c1"
+            assert (await client.messages("c1", limit=20))[0]["text"] == "hello"
 
     run(scenario)
 
@@ -129,3 +141,15 @@ def test_token_is_never_shown_and_gateway_needs_one() -> None:
     assert TOKEN not in repr(client)
     with pytest.raises(MountainError):
         Client("https://example.com").gateway()
+
+
+def test_resource_method_validation() -> None:
+    async def scenario(base: str) -> None:
+        async with Client(base, TOKEN) as client:
+            with pytest.raises(ValueError):
+                await client.user("")
+            with pytest.raises(ValueError):
+                await client.channel("")
+            with pytest.raises(ValueError):
+                await client.messages("c1", limit=101)
+    run(scenario)
