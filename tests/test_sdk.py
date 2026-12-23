@@ -41,7 +41,8 @@ def test_sync_http_methods_and_default_base_url():
         return Response({"id": "bot_1", "type": "bot", "scopes": []})
     with patch("mountain.client.urlopen", fake_urlopen):
         assert bot.me()["type"] == "bot"
-    assert Client is Bot
+    assert Client(TOKEN)._token == TOKEN
+    assert Client("https://custom.example/api", TOKEN).base_url == "https://custom.example/api"
     assert TOKEN not in repr(bot)
 
 
