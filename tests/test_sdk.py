@@ -1,4 +1,5 @@
 import json
+import os
 from io import BytesIO
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -95,5 +96,6 @@ def test_urls_and_token_requirements():
     for bad in ("ftp://x", "example.com", "https://user:pw@example.com", "https://x.com/?a=1"):
         with pytest.raises(MountainError):
             normalize_base_url(bad)
-    with pytest.raises(MountainError):
-        Bot().gateway()
+    with patch.dict(os.environ, {}, clear=True):
+        with pytest.raises(MountainError):
+            Bot().gateway()
