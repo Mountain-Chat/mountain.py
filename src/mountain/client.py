@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
-from urllib.error import HTTPError, URLError
 from urllib.parse import quote
-from urllib.request import Request, urlopen
 from typing import Any
+
+import requests
 
 from dotenv import load_dotenv
 
@@ -48,25 +47,32 @@ class Bot:
         return headers
 
     def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
-        data = json.dumps(body).encode("utf-8") if body is not None else None
-        headers = self._headers()
-        if data is not None:
-            headers["Content-Type"] = "application/json"
-        request = Request(http_url(self.base_url, path), data=data, headers=headers, method=method)
+        """Send one synchronous request to /v1/<path> and decode its JSON response."""
         try:
-            with urlopen(request, timeout=self.timeout) as response:
-                payload = response.read()
-                return json.loads(payload.decode("utf-8")) if payload else {}
-        except HTTPError as error:
-            try:
-                payload = json.loads(error.read().decode("utf-8"))
-            except (ValueError, UnicodeDecodeError):
-                payload = {}
-            detail = payload.get("error", {}) if isinstance(payload, dict) else {}
-            raise APIError(error.code, str(detail.get("code", "http_error")),
-                           str(detail.get("message", error.reason or "Request failed"))) from None
-        except (URLError, TimeoutError, OSError) as error:
+            response = requests.request(
+                method,
+                http_url(self.base_url, path),
+                headers=self._headers(),
+                json=body,
+                timeout=self.timeout,
+                allow_redirects=False,
+            )
+        except requests.RequestException as error:
             raise MountainError(f"Could not reach Mountain API: {error}") from None
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = None
+        if 300 <= response.status_code < 400:
+            raise MountainError("The API redirected the request; check base_url")
+        if response.status_code >= 400:
+            detail = payload.get("error", {}) if isinstance(payload, dict) else {}
+            raise APIError(
+                response.status_code,
+                str(detail.get("code", "http_error")),
+                str(detail.get("message", response.reason or "Request failed")),
+            )
+        return payload
 
     def discover(self) -> dict[str, Any]:
         return self.request("GET", "")
