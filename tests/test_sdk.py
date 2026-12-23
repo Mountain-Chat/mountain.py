@@ -71,7 +71,7 @@ def test_gateway_sync_iteration_and_ephemeral_send():
     with patch("mountain.gateway.websocket.create_connection", return_value=fake):
         gateway = Gateway("https://example.com", TOKEN)
         assert gateway.connect()["heartbeat_interval"] == 60000
-        gateway.send_message("c1", "private", ephemeral=True)
+        gateway.send_dm("c1", "private", ephemeral=True)
         assert next(gateway)["op"] == "dm_message"
         assert fake.sent[0] == {"op": "dm_send", "d": {"channel_id": "c1", "content": "private", "ephemeral": True}}
         gateway.close()
