@@ -45,10 +45,13 @@ def make_app() -> web.Application:
         return web.json_response({"user": {"id": request.match_info["user_id"], "username": "peer"}})
     async def channels(_: web.Request) -> web.Response:
         return web.json_response({"channels": [{"id": "c1", "kind": "dm"}]})
+    async def channel(request: web.Request) -> web.Response:
+        return web.json_response({"channel": {"id": request.match_info["channel_id"], "kind": "dm"}})
     async def channel_messages(request: web.Request) -> web.Response:
         return web.json_response({"messages": [{"id": "m1", "text": "hello"}], "limit": int(request.query.get("limit", "50")), "has_more": False})
     app.router.add_get("/v1/users/{user_id}", user)
     app.router.add_get("/v1/channels", channels)
+    app.router.add_get("/v1/channels/{channel_id}", channel)
     app.router.add_get("/v1/channels/{channel_id}/messages", channel_messages)
     app.router.add_get("/v1/gateway", gateway)
     return app
@@ -74,6 +77,7 @@ def test_http_endpoints() -> None:
             assert (await client.me())["type"] == "bot"
             assert (await client.user("peer_1"))["username"] == "peer"
             assert (await client.channels())[0]["id"] == "c1"
+            assert (await client.channel("c1"))["kind"] == "dm"
             assert (await client.messages("c1", limit=20))[0]["text"] == "hello"
 
     run(scenario)
