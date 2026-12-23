@@ -1,15 +1,12 @@
-"""WebSocket gateway client."""
+"""Synchronous WebSocket gateway client."""
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import json
-from collections.abc import AsyncIterator
-from types import TracebackType
-from typing import Any
+import threading
+from typing import Any, Iterator
 
-import aiohttp
+import websocket
 
 from ._urls import gateway_url, normalize_base_url
 from .errors import GatewayError
@@ -18,16 +15,13 @@ PRESENCE_STATUSES = ("online", "idle", "dnd", "invisible")
 MAX_MESSAGE_LENGTH = 4000
 
 
-class Gateway:
-    """One live connection. Use it as an async context manager, then iterate events.
+class Gateway(Iterator[dict[str, Any]]):
+    """Blocking gateway connection with automatic background heartbeats.
 
-    >>> async with Gateway(base_url, token) as gateway:
-    ...     async for event in gateway:
+    >>> with Bot().gateway() as gateway:
+    ...     gateway.send_message("CHANNEL_ID", "Hello!")
+    ...     for event in gateway:
     ...         print(event["op"], event.get("d"))
-
-    Heartbeats are sent automatically using the interval from the ``ready`` event
-    (which is also available as ``gateway.ready``). Events are plain dictionaries
-    with ``op`` and ``d`` keys; this client does not interpret them beyond that.
     """
 
     def __init__(self, base_url: str, token: str) -> None:
@@ -35,112 +29,121 @@ class Gateway:
             raise GatewayError("A token is required to connect to the gateway")
         self.url = gateway_url(normalize_base_url(base_url))
         self._token = token
-        self._session: aiohttp.ClientSession | None = None
-        self._ws: aiohttp.ClientWebSocketResponse | None = None
-        self._beat: asyncio.Task[None] | None = None
+        self._socket: websocket.WebSocket | None = None
+        self._heartbeat_thread: threading.Thread | None = None
+        self._stop = threading.Event()
         self._sequence = 0
+        self._send_lock = threading.Lock()
         self.ready: dict[str, Any] | None = None
 
     def __repr__(self) -> str:
         return f"Gateway(url={self.url!r})"
 
-    async def __aenter__(self) -> Gateway:
-        await self.connect()
+    def __enter__(self) -> Gateway:
+        self.connect()
         return self
 
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        tb: TracebackType | None,
-    ) -> None:
-        await self.close()
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
 
-    async def connect(self) -> dict[str, Any]:
-        """Open the connection and return the ``ready`` payload."""
-        self._session = aiohttp.ClientSession()
+    def connect(self) -> dict[str, Any]:
         try:
-            self._ws = await self._session.ws_connect(
-                self.url, headers={"Authorization": f"Bearer {self._token}"}, heartbeat=None
+            self._socket = websocket.create_connection(
+                self.url, header={"Authorization": f"Bearer {self._token}"}, timeout=15,
+                enable_multithread=True,
             )
-        except aiohttp.WSServerHandshakeError as error:
-            await self.close()
-            raise GatewayError(f"The gateway refused the connection (HTTP {error.status})") from None
-        except aiohttp.ClientError as error:
-            await self.close()
-            raise GatewayError(f"Could not reach the gateway: {error}") from None
-        first = await self._receive()
-        if first is None or first.get("op") != "ready" or not isinstance(first.get("d"), dict):
-            await self.close()
+            self._socket.settimeout(None)
+            first = self._receive()
+        except websocket.WebSocketBadStatusException as error:
+            self.close()
+            raise GatewayError(f"The gateway refused the connection (HTTP {error.status_code})") from None
+        except Exception as error:
+            self.close()
+            raise GatewayError(f"Could not connect to the gateway: {error}") from None
+        if not first or first.get("op") != "ready" or not isinstance(first.get("d"), dict):
+            self.close()
             raise GatewayError("The gateway did not send a ready event")
         self.ready = first["d"]
         interval = self.ready.get("heartbeat_interval", 30000)
         seconds = max(1.0, float(interval) / 1000) if isinstance(interval, (int, float)) else 30.0
-        self._beat = asyncio.create_task(self._heartbeat(seconds))
+        self._heartbeat_thread = threading.Thread(target=self._heartbeat, args=(seconds,), daemon=True)
+        self._heartbeat_thread.start()
         return self.ready
 
-    async def close(self) -> None:
-        if self._beat is not None:
-            self._beat.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._beat
-            self._beat = None
-        if self._ws is not None and not self._ws.closed:
-            await self._ws.close()
-        if self._session is not None and not self._session.closed:
-            await self._session.close()
-        self._ws = self._session = None
-
-    async def _heartbeat(self, seconds: float) -> None:
-        while True:
-            await asyncio.sleep(seconds)
-            self._sequence += 1
-            await self.send("heartbeat", self._sequence)
-
-    async def _receive(self) -> dict[str, Any] | None:
-        assert self._ws is not None
-        message = await self._ws.receive()
-        if message.type == aiohttp.WSMsgType.TEXT:
+    def close(self) -> None:
+        self._stop.set()
+        if self._socket is not None:
             try:
-                data = json.loads(message.data)
-            except ValueError:
-                raise GatewayError("The gateway sent invalid JSON") from None
-            if not isinstance(data, dict) or not isinstance(data.get("op"), str):
-                raise GatewayError("The gateway sent an unexpected message")
-            return data
-        return None  # closed, closing or an error: the stream ends
+                self._socket.close()
+            except Exception:
+                pass
+            self._socket = None
+        if self._heartbeat_thread and self._heartbeat_thread is not threading.current_thread():
+            self._heartbeat_thread.join(timeout=1)
+        self._heartbeat_thread = None
 
-    def __aiter__(self) -> AsyncIterator[dict[str, Any]]:
-        return self._events()
-
-    async def _events(self) -> AsyncIterator[dict[str, Any]]:
-        while self._ws is not None and not self._ws.closed:
-            event = await self._receive()
-            if event is None:
+    def _heartbeat(self, seconds: float) -> None:
+        while not self._stop.wait(seconds):
+            self._sequence += 1
+            try:
+                self.send("heartbeat", self._sequence)
+            except GatewayError:
                 return
-            yield event
 
-    async def send(self, op: str, data: Any = None) -> None:
-        """Send one raw event."""
-        if self._ws is None or self._ws.closed:
+    def _receive(self) -> dict[str, Any] | None:
+        if self._socket is None:
+            return None
+        try:
+            raw = self._socket.recv()
+        except websocket.WebSocketConnectionClosedException:
+            return None
+        if not raw:
+            return None
+        try:
+            event = json.loads(raw)
+        except ValueError:
+            raise GatewayError("The gateway sent invalid JSON") from None
+        if not isinstance(event, dict) or not isinstance(event.get("op"), str):
+            raise GatewayError("The gateway sent an unexpected message")
+        return event
+
+    def __iter__(self) -> Gateway:
+        return self
+
+    def __next__(self) -> dict[str, Any]:
+        if self._socket is None or self._stop.is_set():
+            raise StopIteration
+        event = self._receive()
+        if event is None:
+            self.close()
+            raise StopIteration
+        return event
+
+    def send(self, op: str, data: Any = None) -> None:
+        if self._socket is None or self._stop.is_set():
             raise GatewayError("The gateway is not connected")
-        await self._ws.send_str(json.dumps({"op": op, "d": data}))
+        with self._send_lock:
+            try:
+                self._socket.send(json.dumps({"op": op, "d": data}))
+            except Exception as error:
+                raise GatewayError(f"Could not send gateway event: {error}") from None
 
-    async def send_dm(self, channel_id: str, content: str) -> None:
-        """Send a direct message (the server checks that you belong to the channel)."""
-        text = content.strip()
+    def send_message(self, channel_id: str, content: str, *, ephemeral: bool = False) -> None:
+        text = str(content).strip()
         if not 1 <= len(text) <= MAX_MESSAGE_LENGTH:
             raise ValueError(f"A message must be 1 to {MAX_MESSAGE_LENGTH} characters long")
-        await self.send("dm_send", {"channel_id": channel_id, "content": text})
+        self.send("message_send", {"channel_id": channel_id, "content": text, "ephemeral": bool(ephemeral)})
 
-    async def typing_start(self, channel_id: str) -> None:
-        await self.send("typing_start", {"channel_id": channel_id})
+    def send_dm(self, channel_id: str, content: str, *, ephemeral: bool = False) -> None:
+        self.send_message(channel_id, content, ephemeral=ephemeral)
 
-    async def typing_stop(self, channel_id: str) -> None:
-        await self.send("typing_stop", {"channel_id": channel_id})
+    def typing_start(self, channel_id: str) -> None:
+        self.send("typing_start", {"channel_id": channel_id})
 
-    async def set_presence(self, status: str) -> None:
-        """Set your status: ``online``, ``idle``, ``dnd`` or ``invisible``."""
+    def typing_stop(self, channel_id: str) -> None:
+        self.send("typing_stop", {"channel_id": channel_id})
+
+    def set_presence(self, status: str) -> None:
         if status not in PRESENCE_STATUSES:
             raise ValueError(f"status must be one of {', '.join(PRESENCE_STATUSES)}")
-        await self.send("presence_update", {"status": status})
+        self.send("presence_update", {"status": status})
