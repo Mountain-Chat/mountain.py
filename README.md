@@ -32,7 +32,6 @@ async def main() -> None:
         print(await client.messages("CHANNEL_ID", limit=50))
 
         async with client.gateway() as gateway:
-            await gateway.set_presence("online")
             async for event in gateway:   # heartbeats are sent for you
                 print(event["op"], event.get("d"))
 
