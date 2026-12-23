@@ -28,7 +28,7 @@ print(bot.me())
 print(bot.channels())
 
 with bot.gateway() as gateway:
-    gateway.send_message("CHANNEL_ID", "Hello from my bot!")
+    gateway.send_message("GROUP_CHANNEL_ID", "Hello in a group!")
     for event in gateway:
         print(event["op"], event.get("d"))
 ```
