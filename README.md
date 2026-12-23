@@ -1,52 +1,82 @@
 # mountain.py
 
-The official Python SDK for [Mountain](https://github.com/Mountain-Chat). It talks to
-Mountain's public HTTP API and WebSocket gateway.
+The official synchronous Python SDK for [Mountain](https://mountain.rustdactyl.tech).
 
-> **Early release.** Mountain's API is still being built, so this library covers only what
-> the API offers today: discovery, health, token identity, and the gateway (heartbeat,
-> direct messages, typing and presence). It will grow with the API.
-
-## Installation
+## Install
 
 ```sh
 pip install mountain.py
 ```
 
-Requires Python 3.12 or newer. The import name is `mountain`.
+The SDK reads `MOUNTAIN_BOT_TOKEN` from your exported environment or a local `.env`
+file automatically using python-dotenv. You can also pass the token directly.
 
-## Usage
+Create a `.env` file (keep it out of version control):
 
-Pass the API address you use (`https://api.<domain>` or `https://<domain>/api`) and a bearer token.
-
-```python
-import asyncio
-from mountain import Client
-
-async def main() -> None:
-    async with Client("https://api.example.com", "YOUR_TOKEN") as client:
-        print(await client.discover())
-        print(await client.me())          # {"id": ..., "type": "user" | "bot", "scopes": [...]}
-        print(await client.user("USER_ID"))
-        print(await client.channels())
-        print(await client.messages("CHANNEL_ID", limit=50))
-
-        async with client.gateway() as gateway:
-            async for event in gateway:   # heartbeats are sent for you
-                print(event["op"], event.get("d"))
-
-asyncio.run(main())
+```dotenv
+MOUNTAIN_BOT_TOKEN=mtc_your_bot_token
 ```
 
-Resource helpers: `user(user_id)`, `channels()`, `channel(channel_id)`, and `messages(channel_id, limit=50)`. Profile and conversation access is scope- and membership-checked by the server; message reads return the latest 1–100 messages.
+## Quick start
 
-Gateway helpers: `send_dm(channel_id, content)`, `typing_start`, `typing_stop`,
-`set_presence(status)` (`online`, `idle`, `dnd`, `invisible`) and `send(op, data)` for raw events.
-Typing and presence operations require a user token. Bot direct messages are accepted only in a one-to-one channel where the bot is a member and the human recipient has installed that bot for personal use; bots cannot send unsolicited DMs. Events are plain dictionaries with `op` and `d` keys.
+```python
+from mountain import Bot
 
-Errors derive from `MountainError`: `APIError` (has `status`, `code`, `message`) and `GatewayError`.
+bot = Bot()  # reads MOUNTAIN_BOT_TOKEN automatically
 
-Keep tokens out of source code and logs; the library never prints them.
+print(bot.me())
+print(bot.channels())
+
+with bot.gateway() as gateway:
+    gateway.send_message("CHANNEL_ID", "Hello from my bot!")
+    for event in gateway:
+        print(event["op"], event.get("d"))
+```
+
+Or pass a token explicitly:
+
+```python
+bot = Bot("mtc_your_bot_token")
+# Optional: use a test/self-hosted Mountain server.
+bot = Bot("mtc_your_bot_token", base_url="https://chat.example.com/api")
+```
+
+The default API address is `https://mountain.rustdactyl.tech`. No URL configuration
+is required for the official Mountain service.
+
+## API helpers
+
+- `bot.discover()`, `bot.health()`, `bot.me()`
+- `bot.user(user_id)`
+- `bot.channels()`, `bot.channel(channel_id)`, `bot.messages(channel_id, limit=50)`
+- `bot.command_prefix()` reads the bot's prefix; `bot.command_prefix("!")` changes it.
+  The default prefix is `/`.
+
+## Gateway messages
+
+```python
+with bot.gateway() as gateway:
+    gateway.send_message("CHANNEL_ID", "This is public to the DM participants.")
+    gateway.send_message("CHANNEL_ID", "Only the recipient sees this.", ephemeral=True)
+```
+
+Ephemeral messages are delivered only to the other DM participant, are not stored in
+message history, and expire from the live client after 15 minutes. Uploaded attachments
+are not currently supported on ephemeral messages.
+
+Messages beginning with the configured command prefix are emitted as `command_message`
+events, with parsed `command.name`, `command.arguments`, and `command.prefix` fields.
+The default prefix is `/`; bots can change it with `command_prefix("!")`. The bot must
+have the appropriate user installation or server installation and channel permissions.
+
+Gateway events are ordinary dictionaries. `for event in gateway` blocks until events arrive.
+The SDK handles gateway heartbeats in a background thread. No asyncio, aiohttp, or async
+context managers are required.
+
+## Errors
+
+Errors derive from `MountainError`: `APIError` exposes `status`, `code`, and `message`;
+`GatewayError` describes connection and event transport failures.
 
 ## Development
 
