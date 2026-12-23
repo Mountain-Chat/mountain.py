@@ -132,10 +132,13 @@ class Gateway(Iterator[dict[str, Any]]):
         text = str(content).strip()
         if not 1 <= len(text) <= MAX_MESSAGE_LENGTH:
             raise ValueError(f"A message must be 1 to {MAX_MESSAGE_LENGTH} characters long")
-        self.send("dm_send", {"channel_id": channel_id, "content": text, "ephemeral": bool(ephemeral)})
+        self.send("message_send", {"channel_id": channel_id, "content": text, "ephemeral": bool(ephemeral)})
 
     def send_dm(self, channel_id: str, content: str, *, ephemeral: bool = False) -> None:
-        self.send_message(channel_id, content, ephemeral=ephemeral)
+        text = str(content).strip()
+        if not 1 <= len(text) <= MAX_MESSAGE_LENGTH:
+            raise ValueError(f"A message must be 1 to {MAX_MESSAGE_LENGTH} characters long")
+        self.send("dm_send", {"channel_id": channel_id, "content": text, "ephemeral": bool(ephemeral)})
 
     def typing_start(self, channel_id: str) -> None:
         self.send("typing_start", {"channel_id": channel_id})
