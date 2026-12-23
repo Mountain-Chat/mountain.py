@@ -105,11 +105,6 @@ class Bot:
             raise MountainError("Set MOUNTAIN_BOT_TOKEN or pass a token to Bot()")
         return Gateway(self.base_url, self._token)
 
-    def send_message(self, channel_id: str, content: str, *, ephemeral: bool = False) -> None:
-        """Send through the gateway; ephemeral messages are delivered only to the other DM participant."""
-        self.gateway().send_message(channel_id, content, ephemeral=ephemeral)
-
-
 def _validate_id(value: str, name: str) -> None:
     if not isinstance(value, str) or not 1 <= len(value) <= 64:
         raise ValueError(f"{name} must contain 1 to 64 characters")
