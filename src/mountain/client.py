@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+import inspect
+import logging
 import os
+import threading
 from pathlib import Path
 from urllib.parse import quote
-from typing import Any
+from typing import Any, Callable
 
 import requests
 
@@ -16,6 +20,50 @@ from .errors import APIError, MountainError
 from .gateway import Gateway
 
 load_dotenv()
+
+log = logging.getLogger("mountain")
+
+
+class Intents:
+    """Gateway event subscriptions. All intents default to the safe public events."""
+
+    def __init__(self, *, messages: bool = True, guilds: bool = True,
+                 members: bool = False, presence: bool = False,
+                 typing: bool = False) -> None:
+        self.messages = bool(messages)
+        self.guilds = bool(guilds)
+        self.members = bool(members)
+        self.presence = bool(presence)
+        self.typing = bool(typing)
+
+    @classmethod
+    def default(cls) -> "Intents":
+        return cls()
+
+    @classmethod
+    def all(cls) -> "Intents":
+        return cls(members=True, presence=True, typing=True)
+
+
+class Context:
+    """Context passed to command callbacks."""
+
+    def __init__(self, bot: "Bot", message: dict[str, Any]) -> None:
+        self.bot = bot
+        self.message = message
+        self.channel_id = str(message.get("channel_id", ""))
+        self.author_id = str(message.get("author_id", ""))
+        self.content = str(message.get("text", message.get("content", "")))
+        self.command = message.get("command")
+
+    async def send(self, content: str) -> dict[str, Any]:
+        return await self.bot.send_message(self.channel_id, content)
+
+    def reply(self, content: str):
+        """Yapper-style sync callback helper; returns a Future for optional waiting."""
+        if self.bot._loop is None:
+            raise MountainError("The bot event loop is not running")
+        return asyncio.run_coroutine_threadsafe(self.send(content), self.bot._loop)
 
 
 class Bot:
@@ -31,11 +79,28 @@ class Bot:
         *,
         base_url: str = DEFAULT_BASE_URL,
         timeout: float = 15.0,
+        command_prefix: str = "!",
+        intents: Intents | None = None,
     ) -> None:
         load_dotenv(Path.cwd() / ".env")
         self.base_url = normalize_base_url(base_url)
         self._token = token or os.getenv("MOUNTAIN_BOT_TOKEN")
         self.timeout = timeout
+        if not isinstance(command_prefix, str) or not command_prefix:
+            raise ValueError("command_prefix must be a non-empty string")
+        self.command_prefix = command_prefix
+        self.intents = intents or Intents.default()
+        self._events: dict[str, list[Callable[..., Any]]] = {}
+        self._commands: dict[str, Callable[..., Any]] = {}
+        self._gateway: Gateway | None = None
+        self._gateway_thread: threading.Thread | None = None
+        self._stop = threading.Event()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._ready_event: asyncio.Event | None = None
+        self._closed_event: asyncio.Event | None = None
+        self._ready = False
+        self._closed = True
+        self.user: dict[str, Any] | None = None
 
     def __repr__(self) -> str:
         return f"Bot(base_url={self.base_url!r}, token={'set' if self._token else 'unset'})"
@@ -81,7 +146,18 @@ class Bot:
         return self.request("GET", "healthz").get("status") == "ok"
 
     def me(self) -> dict[str, Any]:
-        return self.request("GET", "auth/me")
+        identity = self.request("GET", "auth/me")
+        self.user = identity
+        return identity
+
+    def fetch_user(self, user_id: str) -> dict[str, Any]:
+        _validate_id(user_id, "user_id")
+        return self.request("GET", f"users/{quote(user_id, safe='')}")["user"]
+
+    def fetch_current_user(self) -> dict[str, Any]:
+        profile = self.request("GET", "users/@me")["user"]
+        self.user = profile
+        return profile
 
     def user(self, user_id: str) -> dict[str, Any]:
         """Read this bot's own profile only; bots cannot enumerate human profiles."""
@@ -145,13 +221,173 @@ class Bot:
             raise ValueError("limit must be an integer from 1 to 100")
         return self.request("GET", f"channels/{quote(channel_id, safe='')}/messages?limit={limit}")["messages"]
 
-    def command_prefix(self, prefix: str | None = None) -> str:
-        """Read or update this bot's command prefix (default: '/')."""
-        if prefix is None:
-            return self.request("GET", "bot")["command_prefix"]
+    def fetch_command_prefix(self) -> str:
+        return self.request("GET", "bot")["command_prefix"]
+
+    def set_command_prefix(self, prefix: str) -> str:
         if not isinstance(prefix, str) or not 1 <= len(prefix) <= 8 or any(ch.isspace() for ch in prefix):
             raise ValueError("prefix must be 1–8 non-whitespace characters")
+        self.command_prefix = prefix
         return self.request("PATCH", "bot", {"command_prefix": prefix})["command_prefix"]
+
+    async def send_message(self, channel_id: str, content: str) -> dict[str, Any]:
+        _validate_id(channel_id, "channel_id")
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("content must not be empty")
+        return (await asyncio.to_thread(
+            self.request, "POST", f"channels/{quote(channel_id, safe='')}/messages",
+            {"content": content},
+        ))["message"]
+
+    def event(self, callback: Callable[..., Any]) -> Callable[..., Any]:
+        """Register one event handler using discord.py's @bot.event convention."""
+        name = getattr(callback, "__name__", "")
+        if not name.startswith("on_"):
+            raise TypeError("Event handlers must be named on_<event>")
+        self._events[name[3:]] = [callback]
+        return callback
+
+    def listen(self, name: str | None = None):
+        """Register an additional event listener using @bot.listen()."""
+        def decorator(callback: Callable[..., Any]) -> Callable[..., Any]:
+            event_name = name or getattr(callback, "__name__", "").removeprefix("on_")
+            if not event_name:
+                raise TypeError("A listener name is required")
+            self._events.setdefault(event_name, []).append(callback)
+            return callback
+        return decorator
+
+    def command(self, name: str | None = None, description: str = ""):
+        """Register a prefix command. Both async and sync callbacks are supported."""
+        def decorator(callback: Callable[..., Any]) -> Callable[..., Any]:
+            command_name = name or callback.__name__
+            if not command_name or any(ch.isspace() for ch in command_name):
+                raise ValueError("Command names must be non-empty and contain no spaces")
+            self._commands[command_name.lower()] = callback
+            return callback
+        return decorator
+
+    async def _invoke(self, callback: Callable[..., Any], *args: Any) -> None:
+        try:
+            if inspect.iscoroutinefunction(callback):
+                await callback(*args)
+            else:
+                result = await asyncio.to_thread(callback, *args)
+                if inspect.isawaitable(result):
+                    await result
+        except Exception:
+            log.exception("Unhandled exception in bot callback %s", getattr(callback, "__name__", callback))
+
+    async def _dispatch(self, event_name: str, *args: Any) -> None:
+        callbacks = list(self._events.get(event_name, ()))
+        callbacks += list(self._events.get("event", ()))
+        for callback in callbacks:
+            await self._invoke(callback, *args)
+        if event_name in {"dm_message", "message_create", "command_message"} and args:
+            message = args[0]
+            await self._dispatch("message", message)
+            command = message.get("command") if isinstance(message, dict) else None
+            if isinstance(command, dict):
+                command_name = str(command.get("name", "")).lower()
+                callback = self._commands.get(command_name)
+                if callback is not None:
+                    context = Context(self, message)
+                    values = command.get("arguments", [])
+                    if not isinstance(values, list):
+                        values = []
+                    await self._invoke(callback, context, *[str(value) for value in values])
+
+    def _dispatch_from_thread(self, event: dict[str, Any]) -> None:
+        if self._loop is None:
+            return
+        name = str(event.get("op", "event"))
+        data = event.get("d")
+        asyncio.run_coroutine_threadsafe(self._dispatch(name, data), self._loop)
+
+    def _gateway_worker(self, reconnect: bool) -> None:
+        delay = 1.0
+        while not self._stop.is_set():
+            gateway = self.gateway()
+            self._gateway = gateway
+            try:
+                ready = gateway.connect()
+                delay = 1.0
+                self._ready = True
+                if self._loop and self._ready_event:
+                    self._loop.call_soon_threadsafe(self._ready_event.set)
+                asyncio.run_coroutine_threadsafe(self._dispatch("ready", ready), self._loop)
+                for event in gateway:
+                    if self._stop.is_set():
+                        break
+                    self._dispatch_from_thread(event)
+            except Exception as error:
+                log.warning("Gateway connection interrupted: %s", error)
+                if self._loop:
+                    asyncio.run_coroutine_threadsafe(self._dispatch("disconnect", error), self._loop)
+            finally:
+                self._ready = False
+                gateway.close()
+                self._gateway = None
+            if not reconnect or self._stop.is_set():
+                break
+            self._stop.wait(delay)
+            delay = min(delay * 2, 60.0)
+        if self._loop and self._closed_event:
+            self._loop.call_soon_threadsafe(self._closed_event.set)
+
+    async def login(self, token: str | None = None) -> dict[str, Any]:
+        """Validate credentials without opening a gateway connection."""
+        if token:
+            self._token = token
+        if not self._token:
+            raise MountainError("Pass a bot token or set MOUNTAIN_BOT_TOKEN")
+        return await asyncio.to_thread(self.me)
+
+    async def start(self, token: str | None = None, *, reconnect: bool = True) -> None:
+        """Connect and keep the bot running until close() is awaited."""
+        await self.login(token)
+        self._loop = asyncio.get_running_loop()
+        self._ready_event = asyncio.Event()
+        self._closed_event = asyncio.Event()
+        self._stop.clear()
+        self._closed = False
+        self._gateway_thread = threading.Thread(
+            target=self._gateway_worker, args=(reconnect,),
+            name="mountain-gateway", daemon=True,
+        )
+        self._gateway_thread.start()
+        await self._closed_event.wait()
+        self._closed = True
+
+    def run(self, token: str | None = None, *, reconnect: bool = True) -> None:
+        """Run the bot from a normal script, isolating callback failures."""
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            asyncio.run(self.start(token, reconnect=reconnect))
+            return
+        raise RuntimeError("Bot.run() cannot run inside an active event loop; use await bot.start()")
+
+    async def wait_until_ready(self) -> None:
+        if self._ready_event is not None:
+            await self._ready_event.wait()
+
+    def is_ready(self) -> bool:
+        return self._ready
+
+    def is_closed(self) -> bool:
+        return self._closed
+
+    async def close(self) -> None:
+        self._stop.set()
+        if self._gateway is not None:
+            self._gateway.close()
+        thread = self._gateway_thread
+        if thread is not None and thread.is_alive():
+            await asyncio.to_thread(thread.join, 5.0)
+        self._closed = True
+        if self._closed_event is not None:
+            self._closed_event.set()
 
     def gateway(self) -> Gateway:
         if not self._token:
