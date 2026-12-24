@@ -19,18 +19,18 @@ MOUNTAIN_BOT_TOKEN=mtc_your_bot_token
 ## Quick start
 
 ```python
-import mountain
+from mountain import Bot, Intents
 
-intents = mountain.Intents.default()
-bot = mountain.Bot(command_prefix="!", intents=intents)
+intents = Intents.default()
+bot = Bot(command_prefix="/", intents=intents)
 
 @bot.event
 async def on_ready():
-    print(f"Logged in as {bot.user['display_name']}")
+    print(f"Logged in as {bot.user['name']}")
 
 @bot.command("ping", "Check whether the bot is online")
-async def ping(ctx):
-    await ctx.send("Pong!")
+async def ping(msg):
+    msg.reply("Pong!")
 
 bot.run()
 ```
@@ -52,7 +52,7 @@ def audit(msg):
     print(msg.author_id, msg.args, msg.argv)
 ```
 
-For async commands, use `await msg.send("...")` or `await msg.reply("...")`.
+For async commands, `msg.reply("...")` safely schedules the reply on the bot event loop; `await msg.send("...")` is also available when you prefer explicit awaiting.
 
 
 - `@bot.event` registers a named `on_<event>` handler.
