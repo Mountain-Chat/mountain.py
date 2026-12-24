@@ -1,6 +1,8 @@
 # mountain.py
 
-The official synchronous Python SDK for [Mountain](https://mountain.rustdactyl.tech).
+The official Python bot SDK for [Mountain](https://mountain.rustdactyl.tech). Its
+bot lifecycle and event model follow the familiar discord.py style, with a small
+decorator-based command API.
 
 ## Install
 
@@ -8,10 +10,7 @@ The official synchronous Python SDK for [Mountain](https://mountain.rustdactyl.t
 pip install mountain.py
 ```
 
-The SDK reads `MOUNTAIN_BOT_TOKEN` from your exported environment or a local `.env`
-file automatically using python-dotenv. You can also pass the token directly.
-
-Create a `.env` file (keep it out of version control):
+Put your bot token in a `.env` file (do not commit it):
 
 ```dotenv
 MOUNTAIN_BOT_TOKEN=mtc_your_bot_token
@@ -20,63 +19,64 @@ MOUNTAIN_BOT_TOKEN=mtc_your_bot_token
 ## Quick start
 
 ```python
-from mountain import Bot
+import mountain
 
-bot = Bot()  # reads MOUNTAIN_BOT_TOKEN automatically
+intents = mountain.Intents.default()
+bot = mountain.Bot(command_prefix="!", intents=intents)
 
-print(bot.me())
-print(bot.channels())
+@bot.event
+async def on_ready():
+    print(f"Logged in as {bot.user['display_name']}")
 
-with bot.gateway() as gateway:
-    gateway.send_message("GROUP_CHANNEL_ID", "Hello in a group!")
-    for event in gateway:
-        print(event["op"], event.get("d"))
+@bot.command("ping", "Check whether the bot is online")
+async def ping(ctx):
+    await ctx.send("Pong!")
+
+bot.run()
 ```
 
-Or pass a token explicitly:
+For an existing asyncio application, use `await bot.start()` and later
+`await bot.close()`. `bot.run()` owns the event loop for ordinary scripts.
 
-```python
-bot = Bot("mtc_your_bot_token")
-# Optional: use a test/self-hosted Mountain server.
-bot = Bot("mtc_your_bot_token", base_url="https://chat.example.com/api")
-```
+## Events and commands
 
-The default API address is `https://mountain.rustdactyl.tech`. No URL configuration
-is required for the official Mountain service.
+- `@bot.event` registers a named `on_<event>` handler.
+- `@bot.listen("message")` registers an additional listener.
+- `@bot.command("name", "description")` registers a prefix command.
+- Both synchronous and asynchronous callbacks are supported.
+- Callback exceptions are logged and isolated; they do not terminate the gateway
+  worker or prevent other listeners from running.
 
-## API helpers
+The `Context` passed to a command exposes `ctx.message`, `ctx.author_id`,
+`ctx.channel_id`, `await ctx.send("...")`, and `ctx.reply("...")`.
+For synchronous Yapper-style callbacks, `ctx.reply()` schedules the reply and
+returns a Future.
 
-- `bot.discover()`, `bot.health()`, `bot.me()`
-- `bot.user(user_id)` (a bot token may read only its own profile)
-- `bot.bot_profile()` returns the bot ID, owner ID, name, username, display name, server count, and user-install count.
-- `bot.channels()`, `bot.channel(channel_id)`, `bot.messages(channel_id, limit=50)
-## Gateway messages
+## REST resources
 
-```python
-with bot.gateway() as gateway:
-    gateway.send_message("CHANNEL_ID", "This is public to the DM participants.")
-    gateway.send_message("CHANNEL_ID", "Only the recipient sees this.", ephemeral=True)
-```
+Use async resource methods:
 
-Ephemeral messages are delivered only to the other DM participant and are not stored in
-message history. Events include `expires_at`; recipient clients should remove the message
-when it expires (15 minutes after delivery). Uploaded attachments are not currently supported.
+- `await bot.fetch_current_user()`
+- `await bot.fetch_channels()`
+- `await bot.fetch_channel(channel_id)`
+- `await bot.fetch_messages(channel_id, limit=50)`
+- `await bot.send_message(channel_id, "Hello")`
 
-Messages beginning with the configured command prefix are emitted as `command_message`
-events, with parsed `command.name`, `command.arguments`, and `command.prefix` fields.
-The default prefix is `/`; bots can change it with `command_prefix("!")`. The bot must
-have the appropriate user installation or server installation and channel permissions.
+Bot current-user data is deliberately limited to the bot's ID, username, display
+name, owner ID, application name, and installation counts. It does not grant
+general access to human user profiles.
 
-Use `gateway.send_message(...)` for group conversations and `gateway.send_dm(...)` for one-to-one DMs (including bot DMs). Gateway events are ordinary dictionaries. `for event in gateway` blocks until events arrive.
-The SDK handles gateway heartbeats in a background thread. No asyncio, aiohttp, or async
-context managers are required.
+## Gateway
 
-## Errors
+The SDK uses the Discord-style gateway envelope: Hello, Identify, Dispatch,
+Heartbeat, and Heartbeat ACK opcodes. The SDK manages heartbeats and reconnects
+with backoff. Message creation uses the REST API; gateway events are for realtime
+updates. Configure event groups with `Intents.default()` or `Intents.all()`.
 
-Errors derive from `MountainError`: `APIError` exposes `status`, `code`, and `message`;
-`GatewayError` describes connection and event transport failures.
+## Errors and development
 
-## Development
+API errors expose `status`, `code`, and `message`. Gateway and callback errors
+are logged; transient gateway disconnects are retried automatically.
 
 ```sh
 pip install -e ".[test]"
