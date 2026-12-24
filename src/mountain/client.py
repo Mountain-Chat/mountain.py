@@ -335,12 +335,32 @@ class Bot:
 
     async def start(self, token: str | None = None, *, reconnect: bool = True) -> None:
         """Connect and keep the bot running until close() is awaited."""
-        await self.login(token)
         self._loop = asyncio.get_running_loop()
         self._ready_event = asyncio.Event()
         self._closed_event = asyncio.Event()
         self._stop.clear()
         self._closed = False
+        delay = 1.0
+        while not self._stop.is_set():
+            try:
+                await self.login(token)
+                break
+            except APIError as error:
+                if error.status in {400, 401, 403} or not reconnect:
+                    self._closed = True
+                    raise
+                log.warning("Temporary API login failure: %s", error)
+            except Exception as error:
+                if not reconnect:
+                    self._closed = True
+                    raise
+                log.warning("Temporary API login failure: %s", error)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 60.0)
+        if self._stop.is_set():
+            self._closed = True
+            self._closed_event.set()
+            return
         self._gateway_thread = threading.Thread(
             target=self._gateway_worker, args=(reconnect,),
             name="mountain-gateway", daemon=True,
