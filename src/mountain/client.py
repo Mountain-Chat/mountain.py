@@ -79,7 +79,7 @@ class Bot:
         *,
         base_url: str = DEFAULT_BASE_URL,
         timeout: float = 15.0,
-        command_prefix: str = "!",
+        command_prefix: str = "/",
         intents: Intents | None = None,
     ) -> None:
         load_dotenv(Path.cwd() / ".env")
