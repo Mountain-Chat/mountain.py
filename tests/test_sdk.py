@@ -176,21 +176,21 @@ def test_async_command_reply_schedules_send_and_current_user_has_name_alias():
     bot = Bot(TOKEN)
     sent = []
 
-    async def fake_send(channel_id, content):
-        sent.append((channel_id, content))
+    async def fake_send(channel_id, content, *, reply_to=None):
+        sent.append((channel_id, content, reply_to))
         return {"id": "message_2"}
 
     bot.send_message = fake_send
 
     async def exercise():
         bot._loop = asyncio.get_running_loop()
-        context = Context(bot, {"channel_id": "channel_1", "author_id": "user_1"})
+        context = Context(bot, {"id": "message_1", "channel_id": "channel_1", "author_id": "user_1"})
         task = context.reply("Pong!")
         assert isinstance(task, asyncio.Task)
         await task
         return sent
 
-    assert asyncio.run(exercise()) == [("channel_1", "Pong!")]
+    assert asyncio.run(exercise()) == [("channel_1", "Pong!", "message_1")]
 
 
 def test_python_example_constructor_and_event_decorators():
