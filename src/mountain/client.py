@@ -288,7 +288,7 @@ class Bot:
         """Register a prefix command. Both async and sync callbacks are supported."""
         def decorator(callback: Callable[..., Any]) -> Callable[..., Any]:
             command_name = name or callback.__name__
-            if (not command_name or len(command_name) > 32
+            if (not command_name or len(command_name) > 32 or not command_name.isascii()
                     or any(not (ch.isalnum() or ch in "_-") for ch in command_name)):
                 raise ValueError("Command names must be 1–32 letters, numbers, underscores, or hyphens")
             key = command_name.lower()
