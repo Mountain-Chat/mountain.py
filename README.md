@@ -101,3 +101,11 @@ pytest
 ## License
 
 MIT
+
+### Bot presence
+
+While the bot is connected, update its visible presence with:
+
+```python
+await bot.change_presence("idle")  # online, idle, dnd, or invisible
+```
