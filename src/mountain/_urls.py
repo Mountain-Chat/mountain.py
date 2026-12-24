@@ -4,7 +4,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from .errors import MountainError
 
-DEFAULT_BASE_URL = "https://mountain.rustdactyl.tech"
+DEFAULT_BASE_URL = "https://api.mountain.rustdactyl.tech"
 
 
 def normalize_base_url(base_url: str = DEFAULT_BASE_URL) -> str:
@@ -14,8 +14,6 @@ def normalize_base_url(base_url: str = DEFAULT_BASE_URL) -> str:
     if parts.query or parts.fragment or parts.username or parts.password:
         raise MountainError("base_url must not contain credentials, a query or a fragment")
     path = parts.path.rstrip("/")
-    if parts.hostname == "mountain.rustdactyl.tech" and not path:
-        path = "/api"
     return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
 
 
