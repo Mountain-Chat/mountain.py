@@ -1,4 +1,4 @@
-"""mountain.py, the official synchronous Python SDK for Mountain."""
+"""mountain.py, the official Python bot SDK for Mountain."""
 
 from dotenv import load_dotenv
 
