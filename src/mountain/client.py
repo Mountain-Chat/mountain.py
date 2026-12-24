@@ -146,80 +146,37 @@ class Bot:
         return self.request("GET", "healthz").get("status") == "ok"
 
     def me(self) -> dict[str, Any]:
-        identity = self.request("GET", "auth/me")
-        self.user = identity
-        return identity
+        return self.request("GET", "auth/me")
 
-    def fetch_user(self, user_id: str) -> dict[str, Any]:
+    async def fetch_user(self, user_id: str) -> dict[str, Any]:
         _validate_id(user_id, "user_id")
-        return self.request("GET", f"users/{quote(user_id, safe='')}")["user"]
+        return (await asyncio.to_thread(
+            self.request, "GET", f"users/{quote(user_id, safe='')}"
+        ))["user"]
 
-    def fetch_current_user(self) -> dict[str, Any]:
-        profile = self.request("GET", "users/@me")["user"]
+    async def fetch_current_user(self) -> dict[str, Any]:
+        profile = (await asyncio.to_thread(self.request, "GET", "users/@me"))["user"]
         self.user = profile
         return profile
 
-    def user(self, user_id: str) -> dict[str, Any]:
-        """Read this bot's own profile only; bots cannot enumerate human profiles."""
-        _validate_id(user_id, "user_id")
-        identity = self.me()
-        if identity.get("type") == "bot" and user_id != str(identity.get("id")):
-            raise ValueError("Bots may only read their own profile")
-        return self.request("GET", f"users/{quote(user_id, safe='')}")["user"]
+    async def fetch_channels(self) -> list[dict[str, Any]]:
+        return (await asyncio.to_thread(self.request, "GET", "channels"))["channels"]
 
-    def bot_profile(self) -> dict[str, Any]:
-        """Return this bot's limited identity, owner, and installation counts."""
-        identity = self.me()
-        if identity.get("type") != "bot":
-            raise ValueError("Bot credentials are required")
-        return self.request("GET", "bot/profile")["bot"]
-
-    def channels(self) -> list[dict[str, Any]]:
-        """List accessible conversations without exposing other members' profiles."""
-        channels = self.request("GET", "channels")["channels"]
-        identity = self.me()
-        if identity.get("type") != "bot":
-            return channels
-        bot_id = str(identity.get("id", ""))
-        sanitized = []
-        for channel in channels:
-            item = dict(channel)
-            if item.get("kind") == "dm":
-                item["title"] = "Direct Message"
-            members = item.get("members")
-            if isinstance(members, list):
-                item["members"] = [member for member in members
-                                   if isinstance(member, dict) and str(member.get("id")) == bot_id]
-            for key in ("peer_id", "peer_status_text", "peer_status_emoji",
-                        "peer_presence", "peer_presence_image_key"):
-                item.pop(key, None)
-            sanitized.append(item)
-        return sanitized
-
-    def channel(self, channel_id: str) -> dict[str, Any]:
+    async def fetch_channel(self, channel_id: str) -> dict[str, Any]:
         _validate_id(channel_id, "channel_id")
-        channel = self.request("GET", f"channels/{quote(channel_id, safe='')}")["channel"]
-        identity = self.me()
-        if identity.get("type") != "bot":
-            return channel
-        item = dict(channel)
-        if item.get("kind") == "dm":
-            item["title"] = "Direct Message"
-        bot_id = str(identity.get("id", ""))
-        members = item.get("members")
-        if isinstance(members, list):
-            item["members"] = [member for member in members
-                               if isinstance(member, dict) and str(member.get("id")) == bot_id]
-        for key in ("peer_id", "peer_avatar_key", "peer_status_text", "peer_status_emoji",
-                    "peer_presence", "peer_presence_image_key"):
-            item.pop(key, None)
-        return item
+        return (await asyncio.to_thread(
+            self.request, "GET", f"channels/{quote(channel_id, safe='')}"
+        ))["channel"]
 
-    def messages(self, channel_id: str, *, limit: int = 50) -> list[dict[str, Any]]:
+    async def fetch_messages(self, channel_id: str, *, limit: int = 50) -> list[dict[str, Any]]:
         _validate_id(channel_id, "channel_id")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise ValueError("limit must be an integer from 1 to 100")
-        return self.request("GET", f"channels/{quote(channel_id, safe='')}/messages?limit={limit}")["messages"]
+        result = await asyncio.to_thread(
+            self.request, "GET",
+            f"channels/{quote(channel_id, safe='')}/messages?limit={limit}",
+        )
+        return result["messages"]
 
     def fetch_command_prefix(self) -> str:
         return self.request("GET", "bot")["command_prefix"]
@@ -341,7 +298,7 @@ class Bot:
             self._token = token
         if not self._token:
             raise MountainError("Pass a bot token or set MOUNTAIN_BOT_TOKEN")
-        return await asyncio.to_thread(self.me)
+        return await self.fetch_current_user()
 
     async def start(self, token: str | None = None, *, reconnect: bool = True) -> None:
         """Connect and keep the bot running until close() is awaited."""
