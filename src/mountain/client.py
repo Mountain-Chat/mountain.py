@@ -79,7 +79,9 @@ class Context:
         except RuntimeError:
             running_loop = None
         if running_loop is self.bot._loop:
-            return self.send(content)
+            task = running_loop.create_task(self.send(content))
+            task.add_done_callback(self.bot._log_reply_result)
+            return task
         return asyncio.run_coroutine_threadsafe(self.send(content), self.bot._loop)
 
 
@@ -122,10 +124,18 @@ class Bot:
     def __repr__(self) -> str:
         return f"Bot(base_url={self.base_url!r}, token={'set' if self._token else 'unset'})"
 
+    @staticmethod
+    def _log_reply_result(task: asyncio.Future) -> None:
+        if task.cancelled():
+            return
+        error = task.exception()
+        if error is not None:
+            log.error("Could not send bot reply", exc_info=(type(error), error, error.__traceback__))
+
     def _headers(self) -> dict[str, str]:
         headers = {"Accept": "application/json", "User-Agent": "mountain.py/0.4.0"}
         if self._token:
-            headers["Authorization"] = f"Bearer {self._token}"
+            headers["Authorization"] = f"Bot {self._token}"
         return headers
 
     def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
@@ -189,6 +199,7 @@ class Bot:
 
     async def fetch_current_user(self) -> dict[str, Any]:
         profile = (await asyncio.to_thread(self.request, "GET", "users/@me"))["user"]
+        profile.setdefault("name", profile.get("display_name") or profile.get("username", "Bot"))
         self.user = profile
         return profile
 
