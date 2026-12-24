@@ -202,6 +202,21 @@ class Bot:
             {"content": content},
         ))["message"]
 
+    async def edit_message(self, channel_id: str, message_id: str, content: str) -> dict[str, Any]:
+        _validate_id(channel_id, "channel_id")
+        _validate_id(message_id, "message_id")
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("content must not be empty")
+        path = f"channels/{quote(channel_id, safe='')}/messages/{quote(message_id, safe='')}"
+        return (await asyncio.to_thread(self.request, "PATCH", path, {"content": content}))["message"]
+
+    async def delete_message(self, channel_id: str, message_id: str) -> bool:
+        _validate_id(channel_id, "channel_id")
+        _validate_id(message_id, "message_id")
+        path = f"channels/{quote(channel_id, safe='')}/messages/{quote(message_id, safe='')}"
+        result = await asyncio.to_thread(self.request, "DELETE", path)
+        return bool(result.get("ok"))
+
     def event(self, callback: Callable[..., Any]) -> Callable[..., Any]:
         """Register one event handler using discord.py's @bot.event convention."""
         name = getattr(callback, "__name__", "")
