@@ -16,6 +16,7 @@ import requests
 
 from dotenv import load_dotenv
 
+from . import __version__
 from ._urls import DEFAULT_BASE_URL, http_url, normalize_base_url
 from .errors import APIError, MountainError
 from .gateway import Gateway
@@ -151,7 +152,7 @@ class Bot:
             log.warning("Could not send %s error to Mountain", event_name, exc_info=True)
 
     def _headers(self) -> dict[str, str]:
-        headers = {"Accept": "application/json", "User-Agent": "mountain.py/0.4.0"}
+        headers = {"Accept": "application/json", "User-Agent": f"mountain.py/{__version__}"}
         if self._token:
             headers["Authorization"] = f"Bot {self._token}"
         return headers
