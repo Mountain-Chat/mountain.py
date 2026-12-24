@@ -7,6 +7,7 @@ import inspect
 import logging
 import os
 import threading
+import time
 from pathlib import Path
 from urllib.parse import quote
 from typing import Any, Callable
@@ -128,32 +129,48 @@ class Bot:
         return headers
 
     def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
-        """Send one synchronous request to /v1/<path> and decode its JSON response."""
-        try:
-            response = requests.request(
-                method,
-                http_url(self.base_url, path),
-                headers=self._headers(),
-                json=body,
-                timeout=self.timeout,
-                allow_redirects=False,
-            )
-        except requests.RequestException as error:
-            raise MountainError(f"Could not reach Mountain API: {error}") from None
-        try:
-            payload = response.json()
-        except ValueError:
-            payload = None
-        if 300 <= response.status_code < 400:
-            raise MountainError("The API redirected the request; check base_url")
-        if response.status_code >= 400:
+        """Send a REST request, retrying transient failures and rate limits."""
+        url = http_url(self.base_url, path)
+        for attempt in range(5):
+            try:
+                response = requests.request(
+                    method, url, headers=self._headers(), json=body,
+                    timeout=self.timeout, allow_redirects=False,
+                )
+            except requests.RequestException as error:
+                if attempt == 4:
+                    raise MountainError(f"Could not reach Mountain API: {error}") from None
+                time.sleep(min(2 ** attempt, 8))
+                continue
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = None
+            if 300 <= response.status_code < 400:
+                raise MountainError("The API redirected the request; check base_url")
             detail = payload.get("error", {}) if isinstance(payload, dict) else {}
-            raise APIError(
-                response.status_code,
-                str(detail.get("code", "http_error")),
-                str(detail.get("message", response.reason or "Request failed")),
-            )
-        return payload
+            retry_after = response.headers.get("Retry-After")
+            if retry_after is None and isinstance(payload, dict):
+                retry_after = payload.get("retry_after", detail.get("retry_after"))
+            try:
+                retry_seconds = max(0.0, float(retry_after)) if retry_after is not None else min(2 ** attempt, 8)
+            except (TypeError, ValueError):
+                retry_seconds = min(2 ** attempt, 8)
+            if response.status_code == 429 and attempt < 4:
+                time.sleep(min(max(retry_seconds, 0.1), 60.0))
+                continue
+            if response.status_code in {500, 502, 503, 504} and attempt < 4:
+                time.sleep(min(2 ** attempt, 8))
+                continue
+            if response.status_code >= 400:
+                raise APIError(
+                    response.status_code,
+                    str(detail.get("code", "http_error")),
+                    str(detail.get("message", response.reason or "Request failed")),
+                    retry_after=retry_seconds if response.status_code == 429 else None,
+                )
+            return payload
+        raise MountainError("The API request could not be completed")
 
     def discover(self) -> dict[str, Any]:
         return self.request("GET", "")
