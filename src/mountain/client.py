@@ -149,7 +149,7 @@ class Bot:
             if 300 <= response.status_code < 400:
                 raise MountainError("The API redirected the request; check base_url")
             detail = payload.get("error", {}) if isinstance(payload, dict) else {}
-            retry_after = response.headers.get("Retry-After")
+            retry_after = getattr(response, "headers", {}).get("Retry-After")
             if retry_after is None and isinstance(payload, dict):
                 retry_after = payload.get("retry_after", detail.get("retry_after"))
             try:
