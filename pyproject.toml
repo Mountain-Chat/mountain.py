@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mountain.py"
-version = "0.6.0"
+dynamic = ["version"]
 authors = [{ name="Mountain Chat", email="mountainchat@outlook.com" }]
 description = "An easy-to-use Python SDK for Mountain"
 readme = "README.md"
@@ -32,6 +32,9 @@ Documentation = "https://docs.mountain.rustdactyl.tech/developers/python"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "mountain._version.__version__" }
 
 [tool.coverage.run]
 branch = true
