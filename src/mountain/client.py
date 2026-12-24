@@ -108,6 +108,8 @@ class Bot:
         sanitized = []
         for channel in channels:
             item = dict(channel)
+            if item.get("kind") == "dm":
+                item["title"] = "Direct Message"
             members = item.get("members")
             if isinstance(members, list):
                 item["members"] = [member for member in members
