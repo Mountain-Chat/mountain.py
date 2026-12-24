@@ -32,10 +32,10 @@ class FakeSocket:
 
 def test_sync_http_methods_and_default_base_url():
     bot = Bot(TOKEN)
-    assert bot.base_url == "https://mountain.rustdactyl.tech/api"
+    assert bot.base_url == "https://api.mountain.rustdactyl.tech"
     def fake_request(method, url, **kwargs):
         assert method == "GET"
-        assert url == "https://mountain.rustdactyl.tech/api/v1/auth/me"
+        assert url == "https://api.mountain.rustdactyl.tech/v1/auth/me"
         assert kwargs["headers"]["Authorization"] == f"Bot {TOKEN}"
         return Response({"id": "bot_1", "type": "bot", "scopes": []})
     with patch("mountain.client.requests.request", fake_request):
