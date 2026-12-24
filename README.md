@@ -21,15 +21,14 @@ MOUNTAIN_BOT_TOKEN=mtc_your_bot_token
 ```python
 from mountain import Bot, Intents
 
-intents = Intents.default()
-bot = Bot(command_prefix="/", intents=intents)
+bot = Bot(prefix="/", intents=Intents.default())
 
 @bot.event
-async def on_ready():
+def on_ready():
     print(f"Logged in as {bot.user['name']}")
 
 @bot.command("ping", "Check whether the bot is online")
-async def ping(msg):
+def ping(msg):
     msg.reply("Pong!")
 
 bot.run()
@@ -40,7 +39,7 @@ For an existing asyncio application, use `await bot.start()` and later
 
 ## Events and commands
 
-Yapper-style synchronous commands and event decorators are supported too:
+Yapper-style synchronous commands and event decorators are supported:
 
 ```python
 @bot.command("ping", "Check whether the bot is online")
@@ -53,7 +52,6 @@ def audit(msg):
 ```
 
 For async commands, `msg.reply("...")` safely schedules the reply on the bot event loop; `await msg.send("...")` is also available when you prefer explicit awaiting.
-
 
 - `@bot.event` registers a named `on_<event>` handler.
 - `@bot.listen("message")` registers an additional listener.
