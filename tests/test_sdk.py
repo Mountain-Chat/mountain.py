@@ -36,7 +36,7 @@ def test_sync_http_methods_and_default_base_url():
     def fake_request(method, url, **kwargs):
         assert method == "GET"
         assert url == "https://mountain.rustdactyl.tech/api/v1/auth/me"
-        assert kwargs["headers"]["Authorization"] == f"Bearer {TOKEN}"
+        assert kwargs["headers"]["Authorization"] == f"Bot {TOKEN}"
         return Response({"id": "bot_1", "type": "bot", "scopes": []})
     with patch("mountain.client.requests.request", fake_request):
         assert bot.me()["type"] == "bot"
@@ -167,3 +167,42 @@ def test_bot_supports_yapper_style_sync_commands_and_discord_style_async_events(
 
     asyncio.run(dispatch())
     assert seen == [("channel_1", "user_1", "ping", ["one", "two"], ["one", "two"])]
+
+
+def test_async_command_reply_schedules_send_and_current_user_has_name_alias():
+    import asyncio
+    from mountain import Context
+
+    bot = Bot(TOKEN)
+    sent = []
+
+    async def fake_send(channel_id, content):
+        sent.append((channel_id, content))
+        return {"id": "message_2"}
+
+    bot.send_message = fake_send
+
+    async def exercise():
+        bot._loop = asyncio.get_running_loop()
+        context = Context(bot, {"channel_id": "channel_1", "author_id": "user_1"})
+        task = context.reply("Pong!")
+        assert isinstance(task, asyncio.Task)
+        await task
+        return sent
+
+    assert asyncio.run(exercise()) == [("channel_1", "Pong!")]
+
+
+def test_python_example_constructor_and_event_decorators():
+    bot = Bot(command_prefix="/", intents=Intents.default())
+
+    @bot.event
+    async def on_ready():
+        pass
+
+    @bot.command("ping", "Check whether the bot is online")
+    async def ping(msg):
+        msg.reply("Pong!")
+
+    assert "ready" in bot._events
+    assert "ping" in bot._commands
