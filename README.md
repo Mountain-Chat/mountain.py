@@ -40,6 +40,21 @@ For an existing asyncio application, use `await bot.start()` and later
 
 ## Events and commands
 
+Yapper-style synchronous commands and event decorators are supported too:
+
+```python
+@bot.command("ping", "Check whether the bot is online")
+def ping(msg):
+    msg.reply("Pong!")
+
+@bot.on("message")
+def audit(msg):
+    print(msg.author_id, msg.args, msg.argv)
+```
+
+For async commands, use `await msg.send("...")` or `await msg.reply("...")`.
+
+
 - `@bot.event` registers a named `on_<event>` handler.
 - `@bot.listen("message")` registers an additional listener.
 - `@bot.command("name", "description")` registers a prefix command.
