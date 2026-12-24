@@ -127,6 +127,8 @@ class Bot:
         if identity.get("type") != "bot":
             return channel
         item = dict(channel)
+        if item.get("kind") == "dm":
+            item["title"] = "Direct Message"
         bot_id = str(identity.get("id", ""))
         members = item.get("members")
         if isinstance(members, list):
