@@ -240,6 +240,18 @@ class Bot:
                     await result
         except Exception:
             log.exception("Unhandled exception in bot callback %s", getattr(callback, "__name__", callback))
+            for handler in list(self._events.get("error", ())):
+                try:
+                    if inspect.iscoroutinefunction(handler):
+                        await handler(getattr(callback, "__name__", "callback"), *args)
+                    else:
+                        result = await asyncio.to_thread(
+                            handler, getattr(callback, "__name__", "callback"), *args,
+                        )
+                        if inspect.isawaitable(result):
+                            await result
+                except Exception:
+                    log.exception("Unhandled exception in bot error handler")
 
     async def _dispatch(self, event_name: str, *args: Any) -> None:
         callbacks = list(self._events.get(event_name, ()))
@@ -391,8 +403,12 @@ class Client(Bot):
         *,
         base_url: str = DEFAULT_BASE_URL,
         timeout: float = 15.0,
+        command_prefix: str = "/",
+        intents: Intents | None = None,
     ) -> None:
         if isinstance(base_url_or_token, str) and "://" in base_url_or_token:
-            super().__init__(token, base_url=base_url_or_token, timeout=timeout)
+            super().__init__(token, base_url=base_url_or_token, timeout=timeout,
+                             command_prefix=command_prefix, intents=intents)
         else:
-            super().__init__(base_url_or_token or token, base_url=base_url, timeout=timeout)
+            super().__init__(base_url_or_token or token, base_url=base_url, timeout=timeout,
+                             command_prefix=command_prefix, intents=intents)
