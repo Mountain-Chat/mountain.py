@@ -162,25 +162,7 @@ class Gateway(Iterator[dict[str, Any]]):
             except Exception as error:
                 raise GatewayError(f"Could not send gateway event: {error}") from None
 
-    def send_message(self, channel_id: str, content: str, *, ephemeral: bool = False) -> None:
-        text = str(content).strip()
-        if not 1 <= len(text) <= MAX_MESSAGE_LENGTH:
-            raise ValueError(f"A message must be 1 to {MAX_MESSAGE_LENGTH} characters long")
-        self.send("message_send", {"channel_id": channel_id, "content": text, "ephemeral": bool(ephemeral)})
-
-    def send_dm(self, channel_id: str, content: str, *, ephemeral: bool = False) -> None:
-        text = str(content).strip()
-        if not 1 <= len(text) <= MAX_MESSAGE_LENGTH:
-            raise ValueError(f"A message must be 1 to {MAX_MESSAGE_LENGTH} characters long")
-        self.send("dm_send", {"channel_id": channel_id, "content": text, "ephemeral": bool(ephemeral)})
-
-    def typing_start(self, channel_id: str) -> None:
-        self.send("typing_start", {"channel_id": channel_id})
-
-    def typing_stop(self, channel_id: str) -> None:
-        self.send("typing_stop", {"channel_id": channel_id})
-
     def set_presence(self, status: str) -> None:
         if status not in PRESENCE_STATUSES:
             raise ValueError(f"status must be one of {', '.join(PRESENCE_STATUSES)}")
-        self.send("presence_update", {"status": status})
+        self.send(3, {"status": status})
