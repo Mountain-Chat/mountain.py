@@ -37,7 +37,8 @@ def test_version_fallback_is_package_local():
 
     package = Path(mountain.__file__).parent
     assert _version.__version__ == "0.6.0"
-    assert "pyproject.toml" not in Path(mountain.__file__).read_text(encoding="utf-8")
+    init_source = Path(mountain.__file__).read_text(encoding="utf-8")
+    assert "tomllib" not in init_source and "tomli" not in init_source
     assert (package / "_version.py").is_file()
 
 
