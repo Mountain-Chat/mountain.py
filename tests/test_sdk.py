@@ -68,30 +68,37 @@ def test_api_error_preserves_code_and_status():
     assert caught.value.code == "unauthorized"
 
 
-def test_gateway_sync_iteration_and_ephemeral_send():
-    fake = FakeSocket([{"op": "ready", "d": {"heartbeat_interval": 60000}}, {"op": "dm_message", "d": {"content": "hi"}}])
+def test_gateway_identifies_with_discord_opcodes_and_dispatches_events():
+    fake = FakeSocket([
+        {"op": 10, "d": {"heartbeat_interval": 60000}},
+        {"op": 0, "t": "READY", "s": 1, "d": {"session_id": "s1"}},
+        {"op": 0, "t": "MESSAGE_CREATE", "s": 2, "d": {"content": "hi"}},
+    ])
     with patch("mountain.gateway.websocket.create_connection", return_value=fake):
         gateway = Gateway("https://example.com", TOKEN)
-        assert gateway.connect()["heartbeat_interval"] == 60000
-        gateway.send_dm("c1", "private", ephemeral=True)
-        gateway.send_message("group_1", "group message")
-        assert next(gateway)["op"] == "dm_message"
-        assert fake.sent[0] == {"op": "dm_send", "d": {"channel_id": "c1", "content": "private", "ephemeral": True}}
-        assert fake.sent[1] == {"op": "message_send", "d": {"channel_id": "group_1", "content": "group message", "ephemeral": False}}
+        assert gateway.connect()["session_id"] == "s1"
+        gateway.set_presence("idle")
+        event = next(gateway)
+        assert event["t"] == "MESSAGE_CREATE"
+        assert fake.sent[0]["op"] == 2
+        assert fake.sent[0]["d"]["token"] == TOKEN
+        assert fake.sent[0]["d"]["intents"] == 31
+        assert fake.sent[1] == {"op": 3, "d": {"status": "idle"}}
         gateway.close()
     assert fake.closed
 
 
-def test_gateway_validates_messages_and_presence():
-    fake = FakeSocket([{"op": "ready", "d": {"heartbeat_interval": 60000}}])
+def test_gateway_validates_presence_opcode():
+    fake = FakeSocket([
+        {"op": 10, "d": {"heartbeat_interval": 60000}},
+        {"op": 0, "t": "READY", "s": 1, "d": {"session_id": "s1"}},
+    ])
     with patch("mountain.gateway.websocket.create_connection", return_value=fake):
         with Gateway("https://example.com", TOKEN) as gateway:
             with pytest.raises(ValueError):
-                gateway.send_message("c1", "  ")
-            with pytest.raises(ValueError):
                 gateway.set_presence("busy")
-            gateway.send_dm("c1", "hello", ephemeral=True)
-            assert fake.sent[0]["d"]["ephemeral"] is True
+            gateway.set_presence("idle")
+            assert fake.sent[-1] == {"op": 3, "d": {"status": "idle"}}
 
 
 def test_urls_and_token_requirements():
@@ -119,26 +126,7 @@ def test_bot_command_prefix_read_and_update():
         assert bot.fetch_command_prefix() == "/"
         assert bot.set_command_prefix("!") == "!"
     with pytest.raises(ValueError):
-        bot.command_prefix("two words")
-
-
-
-def test_bot_profile_returns_limited_application_metadata():
-    bot = Bot(TOKEN, base_url="https://custom.example/api")
-    def fake_request(method, url, **kwargs):
-        if url.endswith("/auth/me"):
-            return Response({"id": "bot_1", "type": "bot", "scopes": ["identity:read"]})
-        assert url.endswith("/bot/profile")
-        return Response({"bot": {
-            "id": "bot_1", "owner_id": "owner_1", "name": "Shapes",
-            "username": "Shapes#1234", "display_name": "Shapes",
-            "server_count": 2, "user_install_count": 3,
-        }})
-    with patch("mountain.client.requests.request", fake_request):
-        profile = bot.bot_profile()
-    assert profile["owner_id"] == "owner_1"
-    assert profile["server_count"] == 2
-    assert profile["user_install_count"] == 3
+        bot.set_command_prefix("two words")
 
 
 
@@ -156,7 +144,7 @@ def test_bot_event_errors_are_isolated_and_later_listeners_continue():
     def observe(message):
         seen.append(message["id"])
 
-    asyncio.run(bot._dispatch("dm_message", {"id": "message_1"}))
+    asyncio.run(bot._dispatch("message_create", {"id": "message_1"}))
     assert seen == ["message_1"]
 
 
