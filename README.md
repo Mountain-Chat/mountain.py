@@ -10,7 +10,7 @@ decorator-based command API.
 pip install mountain.py
 ```
 
-Put your bot token in a `.env` file (do not commit it):
+Put your bot token in a `.env` file (do not commit it). Bot API calls authenticate with `Authorization: Bot <token>`; the user `Bearer` scheme is not used for bot credentials:
 
 ```dotenv
 MOUNTAIN_BOT_TOKEN=mtc_your_bot_token
