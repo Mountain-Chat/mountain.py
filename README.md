@@ -47,11 +47,9 @@ is required for the official Mountain service.
 ## API helpers
 
 - `bot.discover()`, `bot.health()`, `bot.me()`
-- `bot.user(user_id)`
-- `bot.channels()`, `bot.channel(channel_id)`, `bot.messages(channel_id, limit=50)`
-- `bot.command_prefix()` reads the bot's prefix; `bot.command_prefix("!")` changes it.
-  The default prefix is `/`.
-
+- `bot.user(user_id)` (a bot token may read only its own profile)
+- `bot.bot_profile()` returns the bot ID, owner ID, name, username, display name, server count, and user-install count.
+- `bot.channels()`, `bot.channel(channel_id)`, `bot.messages(channel_id, limit=50)
 ## Gateway messages
 
 ```python
