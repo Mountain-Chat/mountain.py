@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
-from mountain import APIError, Bot, Client, Gateway, GatewayError, MountainError
+from mountain import APIError, Bot, Client, Context, Gateway, GatewayError, Intents, MountainError
 from mountain._urls import DEFAULT_BASE_URL, gateway_url, normalize_base_url
 
 TOKEN = "secret-token"
