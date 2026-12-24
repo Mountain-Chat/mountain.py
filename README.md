@@ -55,15 +55,15 @@ For async commands, `msg.reply("...")` safely schedules the reply on the bot eve
 
 - `@bot.event` registers a named `on_<event>` handler.
 - `@bot.listen("message")` registers an additional listener.
-- `@bot.command("name", "description")` registers a prefix command.
+- `@bot.command("name", "description")` registers a prefix command and publishes its name and description to Mountain when the bot starts.
 - Both synchronous and asynchronous callbacks are supported.
-- Callback exceptions are logged and isolated; they do not terminate the gateway
-  worker or prevent other listeners from running.
+- Callback exceptions are logged locally and sent to the bot's private runtime log in the developer portal; they do not terminate the gateway worker or prevent other listeners from running.
 
 The `Context` passed to a command exposes `ctx.message`, `ctx.author_id`,
 `ctx.channel_id`, `await ctx.send("...")`, and `ctx.reply("...")`.
 For synchronous Yapper-style callbacks, `ctx.reply()` schedules the reply and
-returns a Future.
+returns a Future. Replies preserve the referenced message, so the chat shows who
+the bot is replying to.
 
 ## REST resources
 
