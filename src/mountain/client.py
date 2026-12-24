@@ -84,11 +84,32 @@ class Bot:
         return self.request("GET", "auth/me")
 
     def user(self, user_id: str) -> dict[str, Any]:
+        """Read this bot's own profile only; bots cannot enumerate human profiles."""
         _validate_id(user_id, "user_id")
+        identity = self.me()
+        if identity.get("type") == "bot" and user_id != str(identity.get("id")):
+            raise ValueError("Bots may only read their own profile")
         return self.request("GET", f"users/{quote(user_id, safe='')}")["user"]
 
     def channels(self) -> list[dict[str, Any]]:
-        return self.request("GET", "channels")["channels"]
+        """List accessible conversations without exposing other members' profiles."""
+        channels = self.request("GET", "channels")["channels"]
+        identity = self.me()
+        if identity.get("type") != "bot":
+            return channels
+        bot_id = str(identity.get("id", ""))
+        sanitized = []
+        for channel in channels:
+            item = dict(channel)
+            members = item.get("members")
+            if isinstance(members, list):
+                item["members"] = [member for member in members
+                                   if isinstance(member, dict) and str(member.get("id")) == bot_id]
+            for key in ("peer_id", "peer_status_text", "peer_status_emoji",
+                        "peer_presence", "peer_presence_image_key"):
+                item.pop(key, None)
+            sanitized.append(item)
+        return sanitized
 
     def channel(self, channel_id: str) -> dict[str, Any]:
         _validate_id(channel_id, "channel_id")
