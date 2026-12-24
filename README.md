@@ -73,6 +73,8 @@ Heartbeat, and Heartbeat ACK opcodes. The SDK manages heartbeats and reconnects
 with backoff. Message creation uses the REST API; gateway events are for realtime
 updates. Configure event groups with `Intents.default()` or `Intents.all()`.
 
+Callbacks may be synchronous or asynchronous. Their exceptions are isolated and logged; transient API login failures and gateway disconnects are retried with backoff.
+
 ## Errors and development
 
 API errors expose `status`, `code`, and `message`. Gateway and callback errors
