@@ -206,3 +206,17 @@ def test_python_example_constructor_and_event_decorators():
 
     assert "ready" in bot._events
     assert "ping" in bot._commands
+
+
+def test_on_ready_handler_uses_standard_zero_argument_signature():
+    import asyncio
+
+    bot = Bot(TOKEN)
+    seen = []
+
+    @bot.event
+    async def on_ready():
+        seen.append("ready")
+
+    asyncio.run(bot._dispatch("ready"))
+    assert seen == ["ready"]
