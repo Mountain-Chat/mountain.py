@@ -8,5 +8,5 @@ from .client import Bot, Client, Context, Intents
 from .errors import APIError, GatewayError, MountainError
 from .gateway import Gateway
 
-__version__ = "0.4.1"
+__version__ = "0.5.0"
 __all__ = ["APIError", "Bot", "Client", "Context", "Gateway", "Intents", "GatewayError", "MountainError", "__version__"]
