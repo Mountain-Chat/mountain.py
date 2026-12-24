@@ -20,9 +20,8 @@ class Gateway(Iterator[dict[str, Any]]):
     """Blocking gateway connection with automatic background heartbeats.
 
     >>> with Bot().gateway() as gateway:
-    ...     gateway.send_message("CHANNEL_ID", "Hello!")
     ...     for event in gateway:
-    ...         print(event["op"], event.get("d"))
+    ...         print(event.get("t"), event.get("d"))
     """
 
     def __init__(self, base_url: str, token: str, *, intents: int = 31) -> None:
