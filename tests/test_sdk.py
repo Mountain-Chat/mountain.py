@@ -37,6 +37,7 @@ def test_sync_http_methods_and_default_base_url():
         assert method == "GET"
         assert url == "https://api.mountain.rustdactyl.tech/v1/auth/me"
         assert kwargs["headers"]["Authorization"] == f"Bot {TOKEN}"
+        assert kwargs["headers"]["User-Agent"] == "mountain.py/0.6.0"
         return Response({"id": "bot_1", "type": "bot", "scopes": []})
     with patch("mountain.client.requests.request", fake_request):
         assert bot.me()["type"] == "bot"
@@ -102,8 +103,8 @@ def test_gateway_validates_presence_opcode():
 
 
 def test_urls_and_token_requirements():
-    assert normalize_base_url(DEFAULT_BASE_URL) == "https://mountain.rustdactyl.tech/api"
-    assert gateway_url(normalize_base_url(DEFAULT_BASE_URL)) == "wss://mountain.rustdactyl.tech/api/v1/gateway"
+    assert normalize_base_url(DEFAULT_BASE_URL) == "https://api.mountain.rustdactyl.tech"
+    assert gateway_url(normalize_base_url(DEFAULT_BASE_URL)) == "wss://api.mountain.rustdactyl.tech/v1/gateway"
     assert normalize_base_url("https://custom.example/api/") == "https://custom.example/api"
     for bad in ("ftp://x", "example.com", "https://user:pw@example.com", "https://x.com/?a=1"):
         with pytest.raises(MountainError):
