@@ -44,6 +44,12 @@ class Intents:
     def all(cls) -> "Intents":
         return cls(members=True, presence=True, typing=True)
 
+    @property
+    def value(self) -> int:
+        return ((1 if self.guilds else 0) | (2 if self.members else 0)
+                | (4 if self.presence else 0) | (8 if self.messages else 0)
+                | (16 if self.typing else 0))
+
 
 class Context:
     """Context passed to command callbacks."""
@@ -257,7 +263,16 @@ class Bot:
     def _dispatch_from_thread(self, event: dict[str, Any]) -> None:
         if self._loop is None:
             return
-        name = str(event.get("op", "event"))
+        name = str(event.get("t", event.get("op", "event")))
+        name = {
+            "MESSAGE_CREATE": "message_create",
+            "MESSAGE_UPDATE": "message_update",
+            "MESSAGE_DELETE": "message_delete",
+            "PRESENCE_UPDATE": "presence_update",
+            "PRESENCE_SNAPSHOT": "presence_snapshot",
+            "TYPING_START": "typing_start",
+            "TYPING_STOP": "typing_stop",
+        }.get(name, name.lower())
         data = event.get("d")
         asyncio.run_coroutine_threadsafe(self._dispatch(name, data), self._loop)
 
@@ -349,7 +364,7 @@ class Bot:
     def gateway(self) -> Gateway:
         if not self._token:
             raise MountainError("Set MOUNTAIN_BOT_TOKEN or pass a token to Bot()")
-        return Gateway(self.base_url, self._token)
+        return Gateway(self.base_url, self._token, intents=self.intents.value)
 
 def _validate_id(value: str, name: str) -> None:
     if not isinstance(value, str) or not 1 <= len(value) <= 64:
