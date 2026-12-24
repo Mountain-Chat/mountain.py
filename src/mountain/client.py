@@ -491,6 +491,15 @@ class Bot:
         if self._closed_event is not None:
             self._closed_event.set()
 
+    async def change_presence(self, status: str) -> None:
+        """Update this bot's presence while its gateway connection is active."""
+        if status not in ("online", "idle", "dnd", "invisible"):
+            raise ValueError("status must be one of online, idle, dnd, invisible")
+        gateway = self._gateway
+        if gateway is None or not self._ready:
+            raise MountainError("The bot must be connected before changing presence")
+        await asyncio.to_thread(gateway.set_presence, status)
+
     def gateway(self) -> Gateway:
         if not self._token:
             raise MountainError("Set MOUNTAIN_BOT_TOKEN or pass a token to Bot()")
