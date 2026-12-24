@@ -91,6 +91,13 @@ class Bot:
             raise ValueError("Bots may only read their own profile")
         return self.request("GET", f"users/{quote(user_id, safe='')}")["user"]
 
+    def bot_profile(self) -> dict[str, Any]:
+        """Return this bot's limited identity, owner, and installation counts."""
+        identity = self.me()
+        if identity.get("type") != "bot":
+            raise ValueError("Bot credentials are required")
+        return self.request("GET", "bot/profile")["bot"]
+
     def channels(self) -> list[dict[str, Any]]:
         """List accessible conversations without exposing other members' profiles."""
         channels = self.request("GET", "channels")["channels"]
