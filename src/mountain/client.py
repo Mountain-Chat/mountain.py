@@ -364,7 +364,7 @@ class Bot:
                 self._ready = True
                 if self._loop and self._ready_event:
                     self._loop.call_soon_threadsafe(self._ready_event.set)
-                asyncio.run_coroutine_threadsafe(self._dispatch("ready", ready), self._loop)
+                asyncio.run_coroutine_threadsafe(self._dispatch("ready"), self._loop)
                 for event in gateway:
                     if self._stop.is_set():
                         break
