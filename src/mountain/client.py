@@ -250,6 +250,12 @@ class Bot:
             message = args[0]
             await self._dispatch("message", message)
             command = message.get("command") if isinstance(message, dict) else None
+            if not isinstance(command, dict) and isinstance(message, dict):
+                content = str(message.get("content", message.get("text", ""))).strip()
+                if content.startswith(self.command_prefix):
+                    parts = content[len(self.command_prefix):].strip().split()
+                    if parts:
+                        command = {"name": parts[0], "arguments": parts[1:]}
             if isinstance(command, dict):
                 command_name = str(command.get("name", "")).lower()
                 callback = self._commands.get(command_name)
