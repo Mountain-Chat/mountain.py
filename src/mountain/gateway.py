@@ -56,7 +56,13 @@ class Gateway(Iterator[dict[str, Any]]):
             first = self._receive()
         except websocket.WebSocketBadStatusException as error:
             self.close()
-            raise GatewayError(f"The gateway refused the connection (HTTP {error.status_code})") from None
+            status = getattr(error, "status_code", "unknown")
+            if status in (502, 503, 504):
+                detail = ("The gateway's upstream service or reverse proxy is unavailable; "
+                          "check the server's WebSocket upgrade routing and upstream health.")
+            else:
+                detail = "Check the bot token, gateway URL, and gateway authorization."
+            raise GatewayError(f"The gateway refused the connection (HTTP {status}). {detail}") from None
         except Exception as error:
             self.close()
             raise GatewayError(f"Could not connect to the gateway: {error}") from None
