@@ -116,8 +116,8 @@ def test_bot_command_prefix_read_and_update():
         assert kwargs["json"] == {"command_prefix": "!"}
         return Response({"command_prefix": "!"})
     with patch("mountain.client.requests.request", fake_request):
-        assert bot.command_prefix() == "/"
-        assert bot.command_prefix("!") == "!"
+        assert bot.fetch_command_prefix() == "/"
+        assert bot.set_command_prefix("!") == "!"
     with pytest.raises(ValueError):
         bot.command_prefix("two words")
 
@@ -139,3 +139,43 @@ def test_bot_profile_returns_limited_application_metadata():
     assert profile["owner_id"] == "owner_1"
     assert profile["server_count"] == 2
     assert profile["user_install_count"] == 3
+
+
+
+def test_bot_event_errors_are_isolated_and_later_listeners_continue():
+    import asyncio
+
+    bot = Bot(TOKEN)
+    seen = []
+
+    @bot.event
+    async def on_message(message):
+        raise RuntimeError("user callback failed")
+
+    @bot.listen("message")
+    def observe(message):
+        seen.append(message["id"])
+
+    asyncio.run(bot._dispatch("dm_message", {"id": "message_1"}))
+    assert seen == ["message_1"]
+
+
+def test_bot_supports_yapper_style_sync_commands_and_discord_style_async_events():
+    import asyncio
+
+    bot = Bot(TOKEN, command_prefix="!")
+    seen = []
+
+    @bot.command("ping", "Check the bot")
+    def ping(ctx):
+        seen.append((ctx.channel_id, ctx.author_id, ctx.command["name"]))
+
+    async def dispatch():
+        await bot._dispatch("command_message", {
+            "channel_id": "channel_1",
+            "author_id": "user_1",
+            "command": {"name": "ping", "arguments": []},
+        })
+
+    asyncio.run(dispatch())
+    assert seen == [("channel_1", "user_1", "ping")]
