@@ -70,8 +70,11 @@ class Context:
     async def send(self, content: str) -> dict[str, Any]:
         return await self.bot.send_message(self.channel_id, content)
 
+    async def _send_reply(self, content: str) -> dict[str, Any]:
+        return await self.bot.send_message(self.channel_id, content, reply_to=str(self.message.get("id", "")))
+
     def reply(self, content: str):
-        """Yapper-style sync callback helper; returns a Future for optional waiting."""
+        """Yapper-style sync reply helper that preserves the referenced message."""
         if self.bot._loop is None:
             raise MountainError("The bot event loop is not running")
         try:
@@ -79,10 +82,10 @@ class Context:
         except RuntimeError:
             running_loop = None
         if running_loop is self.bot._loop:
-            task = running_loop.create_task(self.send(content))
+            task = running_loop.create_task(self._send_reply(content))
             task.add_done_callback(self.bot._log_reply_result)
             return task
-        return asyncio.run_coroutine_threadsafe(self.send(content), self.bot._loop)
+        return asyncio.run_coroutine_threadsafe(self._send_reply(content), self.bot._loop)
 
 
 class Bot:
@@ -111,6 +114,7 @@ class Bot:
         self.intents = intents or Intents.default()
         self._events: dict[str, list[Callable[..., Any]]] = {}
         self._commands: dict[str, Callable[..., Any]] = {}
+        self._command_descriptions: dict[str, str] = {}
         self._gateway: Gateway | None = None
         self._gateway_thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -231,13 +235,16 @@ class Bot:
         self.command_prefix = prefix
         return self.request("PATCH", "bot", {"command_prefix": prefix})["command_prefix"]
 
-    async def send_message(self, channel_id: str, content: str) -> dict[str, Any]:
+    async def send_message(self, channel_id: str, content: str, *, reply_to: str | None = None) -> dict[str, Any]:
         _validate_id(channel_id, "channel_id")
         if not isinstance(content, str) or not content.strip():
             raise ValueError("content must not be empty")
+        body: dict[str, Any] = {"content": content}
+        if reply_to:
+            _validate_id(reply_to, "reply_to")
+            body["reply_to"] = reply_to
         return (await asyncio.to_thread(
-            self.request, "POST", f"channels/{quote(channel_id, safe='')}/messages",
-            {"content": content},
+            self.request, "POST", f"channels/{quote(channel_id, safe='')}/messages", body,
         ))["message"]
 
     async def edit_message(self, channel_id: str, message_id: str, content: str) -> dict[str, Any]:
@@ -281,9 +288,14 @@ class Bot:
         """Register a prefix command. Both async and sync callbacks are supported."""
         def decorator(callback: Callable[..., Any]) -> Callable[..., Any]:
             command_name = name or callback.__name__
-            if not command_name or any(ch.isspace() for ch in command_name):
-                raise ValueError("Command names must be non-empty and contain no spaces")
-            self._commands[command_name.lower()] = callback
+            if (not command_name or len(command_name) > 32
+                    or any(not (ch.isalnum() or ch in "_-") for ch in command_name)):
+                raise ValueError("Command names must be 1–32 letters, numbers, underscores, or hyphens")
+            key = command_name.lower()
+            self._commands[key] = callback
+            self._command_descriptions[key] = str(description or "")[:100]
+            if self._ready and self._loop is not None:
+                asyncio.run_coroutine_threadsafe(self._sync_commands(), self._loop)
             return callback
         return decorator
 
@@ -295,8 +307,17 @@ class Bot:
                 result = await asyncio.to_thread(callback, *args)
                 if inspect.isawaitable(result):
                     await result
-        except Exception:
-            log.exception("Unhandled exception in bot callback %s", getattr(callback, "__name__", callback))
+        except Exception as error:
+            callback_name = getattr(callback, "__name__", str(callback))
+            log.exception("Unhandled exception in bot callback %s", callback_name)
+            try:
+                await asyncio.to_thread(self.request, "POST", "bot/logs", {
+                    "level": "error", "event": "callback",
+                    "message": f"{callback_name}: {type(error).__name__}: {error}"[:2000],
+                    "details": {"callback": callback_name, "exception": type(error).__name__},
+                })
+            except Exception:
+                log.warning("Could not send callback error to Mountain", exc_info=True)
             for handler in list(self._events.get("error", ())):
                 try:
                     if inspect.iscoroutinefunction(handler):
@@ -384,6 +405,14 @@ class Bot:
         if self._loop and self._closed_event:
             self._loop.call_soon_threadsafe(self._closed_event.set)
 
+    async def _sync_commands(self) -> None:
+        commands = [{
+            "name": name,
+            "description": self._command_descriptions.get(name, ""),
+            "options": [],
+        } for name in sorted(self._commands)]
+        await asyncio.to_thread(self.request, "PUT", "bot/commands", {"commands": commands})
+
     async def login(self, token: str | None = None) -> dict[str, Any]:
         """Validate credentials without opening a gateway connection."""
         if token:
@@ -403,6 +432,7 @@ class Bot:
         while not self._stop.is_set():
             try:
                 await self.login(token)
+                await self._sync_commands()
                 break
             except APIError as error:
                 if error.status in {400, 401, 403} or not reconnect:
