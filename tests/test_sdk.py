@@ -233,3 +233,21 @@ def test_on_ready_handler_uses_standard_zero_argument_signature():
 
     asyncio.run(bot._dispatch("ready"))
     assert seen == ["ready"]
+
+
+
+def test_bot_can_change_presence_while_gateway_is_connected():
+    bot = Bot(TOKEN)
+    calls = []
+
+    class FakeGateway:
+        def set_presence(self, status):
+            calls.append(status)
+
+    bot._gateway = FakeGateway()
+    bot._ready = True
+    asyncio.run(bot.change_presence("idle"))
+    assert calls == ["idle"]
+
+    with pytest.raises(ValueError):
+        asyncio.run(bot.change_presence("busy"))
