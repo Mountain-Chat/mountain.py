@@ -155,15 +155,15 @@ def test_bot_supports_yapper_style_sync_commands_and_discord_style_async_events(
     seen = []
 
     @bot.command("ping", "Check the bot")
-    def ping(ctx):
-        seen.append((ctx.channel_id, ctx.author_id, ctx.command["name"]))
+    def ping(msg):
+        seen.append((msg.channel_id, msg.author_id, msg.command["name"], msg.args, msg.argv))
 
     async def dispatch():
         await bot._dispatch("command_message", {
             "channel_id": "channel_1",
             "author_id": "user_1",
-            "command": {"name": "ping", "arguments": []},
+            "command": {"name": "ping", "arguments": ["one", "two"]},
         })
 
     asyncio.run(dispatch())
-    assert seen == [("channel_1", "user_1", "ping")]
+    assert seen == [("channel_1", "user_1", "ping", ["one", "two"], ["one", "two"])]
