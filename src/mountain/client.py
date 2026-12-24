@@ -113,7 +113,20 @@ class Bot:
 
     def channel(self, channel_id: str) -> dict[str, Any]:
         _validate_id(channel_id, "channel_id")
-        return self.request("GET", f"channels/{quote(channel_id, safe='')}")["channel"]
+        channel = self.request("GET", f"channels/{quote(channel_id, safe='')}")["channel"]
+        identity = self.me()
+        if identity.get("type") != "bot":
+            return channel
+        item = dict(channel)
+        bot_id = str(identity.get("id", ""))
+        members = item.get("members")
+        if isinstance(members, list):
+            item["members"] = [member for member in members
+                               if isinstance(member, dict) and str(member.get("id")) == bot_id]
+        for key in ("peer_id", "peer_avatar_key", "peer_status_text", "peer_status_emoji",
+                    "peer_presence", "peer_presence_image_key"):
+            item.pop(key, None)
+        return item
 
     def messages(self, channel_id: str, *, limit: int = 50) -> list[dict[str, Any]]:
         _validate_id(channel_id, "channel_id")
