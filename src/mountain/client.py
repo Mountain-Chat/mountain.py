@@ -61,6 +61,10 @@ class Context:
         self.author_id = str(message.get("author_id", ""))
         self.content = str(message.get("text", message.get("content", "")))
         self.command = message.get("command")
+        command_data = self.command if isinstance(self.command, dict) else {}
+        self.args = [str(value) for value in command_data.get("arguments", [])]
+        self.argv = self.args.copy()
+        self.command_name = str(command_data.get("name", ""))
 
     async def send(self, content: str) -> dict[str, Any]:
         return await self.bot.send_message(self.channel_id, content)
@@ -69,6 +73,12 @@ class Context:
         """Yapper-style sync callback helper; returns a Future for optional waiting."""
         if self.bot._loop is None:
             raise MountainError("The bot event loop is not running")
+        try:
+            running_loop = asyncio.get_running_loop()
+        except RuntimeError:
+            running_loop = None
+        if running_loop is self.bot._loop:
+            return self.send(content)
         return asyncio.run_coroutine_threadsafe(self.send(content), self.bot._loop)
 
 
@@ -235,6 +245,10 @@ class Bot:
             return callback
         return decorator
 
+    def on(self, event_name: str):
+        """Yapper-style event decorator; equivalent to @bot.listen(event_name)."""
+        return self.listen(event_name)
+
     def command(self, name: str | None = None, description: str = ""):
         """Register a prefix command. Both async and sync callbacks are supported."""
         def decorator(callback: Callable[..., Any]) -> Callable[..., Any]:
@@ -291,7 +305,9 @@ class Bot:
                     values = command.get("arguments", [])
                     if not isinstance(values, list):
                         values = []
-                    await self._invoke(callback, context, *[str(value) for value in values])
+                    context.args = [str(value) for value in values]
+                    context.argv = context.args.copy()
+                    await self._invoke(callback, context)
 
     def _dispatch_from_thread(self, event: dict[str, Any]) -> None:
         if self._loop is None:
