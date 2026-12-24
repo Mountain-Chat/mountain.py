@@ -120,3 +120,22 @@ def test_bot_command_prefix_read_and_update():
         assert bot.command_prefix("!") == "!"
     with pytest.raises(ValueError):
         bot.command_prefix("two words")
+
+
+
+def test_bot_profile_returns_limited_application_metadata():
+    bot = Bot(TOKEN, base_url="https://custom.example/api")
+    def fake_request(method, url, **kwargs):
+        if url.endswith("/auth/me"):
+            return Response({"id": "bot_1", "type": "bot", "scopes": ["identity:read"]})
+        assert url.endswith("/bot/profile")
+        return Response({"bot": {
+            "id": "bot_1", "owner_id": "owner_1", "name": "Shapes",
+            "username": "Shapes#1234", "display_name": "Shapes",
+            "server_count": 2, "user_install_count": 3,
+        }})
+    with patch("mountain.client.requests.request", fake_request):
+        profile = bot.bot_profile()
+    assert profile["owner_id"] == "owner_1"
+    assert profile["server_count"] == 2
+    assert profile["user_install_count"] == 3
