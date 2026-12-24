@@ -71,7 +71,8 @@ class Context:
         return await self.bot.send_message(self.channel_id, content)
 
     async def _send_reply(self, content: str) -> dict[str, Any]:
-        return await self.bot.send_message(self.channel_id, content, reply_to=str(self.message.get("id", "")))
+        reply_id = self.message.get("id")
+        return await self.bot.send_message(self.channel_id, content, reply_to=str(reply_id) if reply_id else None)
 
     def reply(self, content: str):
         """Yapper-style sync reply helper that preserves the referenced message."""
