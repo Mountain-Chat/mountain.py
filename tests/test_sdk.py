@@ -30,6 +30,17 @@ class FakeSocket:
     def close(self): self.closed = True
 
 
+def test_version_fallback_is_package_local():
+    from pathlib import Path
+    import mountain
+    from mountain import _version
+
+    package = Path(mountain.__file__).parent
+    assert _version.__version__ == "0.6.0"
+    assert "pyproject.toml" not in Path(mountain.__file__).read_text(encoding="utf-8")
+    assert (package / "_version.py").is_file()
+
+
 def test_sync_http_methods_and_default_base_url():
     bot = Bot(TOKEN)
     assert bot.base_url == "https://api.mountain.rustdactyl.tech"
