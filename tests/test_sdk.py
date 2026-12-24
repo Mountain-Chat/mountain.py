@@ -140,7 +140,7 @@ def test_bot_event_errors_are_isolated_and_later_listeners_continue():
     async def on_message(message):
         raise RuntimeError("user callback failed")
 
-    @bot.listen("message")
+    @bot.on("message")
     def observe(message):
         seen.append(message["id"])
 
