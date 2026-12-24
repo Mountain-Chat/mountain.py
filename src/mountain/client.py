@@ -129,13 +129,26 @@ class Bot:
     def __repr__(self) -> str:
         return f"Bot(base_url={self.base_url!r}, token={'set' if self._token else 'unset'})"
 
-    @staticmethod
-    def _log_reply_result(task: asyncio.Future) -> None:
+    def _log_reply_result(self, task: asyncio.Future) -> None:
         if task.cancelled():
             return
         error = task.exception()
         if error is not None:
             log.error("Could not send bot reply", exc_info=(type(error), error, error.__traceback__))
+            if self._loop is not None and not self._loop.is_closed():
+                asyncio.run_coroutine_threadsafe(self._report_runtime_error(error, "reply"), self._loop)
+
+    async def _report_runtime_error(self, error: Exception, event_name: str,
+                                   callback_name: str = "") -> None:
+        name = callback_name or event_name
+        try:
+            await asyncio.to_thread(self.request, "POST", "bot/logs", {
+                "level": "error", "event": event_name[:80],
+                "message": f"{name}: {type(error).__name__}: {error}"[:2000],
+                "details": {"callback": callback_name, "exception": type(error).__name__},
+            })
+        except Exception:
+            log.warning("Could not send %s error to Mountain", event_name, exc_info=True)
 
     def _headers(self) -> dict[str, str]:
         headers = {"Accept": "application/json", "User-Agent": "mountain.py/0.4.0"}
@@ -311,14 +324,7 @@ class Bot:
         except Exception as error:
             callback_name = getattr(callback, "__name__", str(callback))
             log.exception("Unhandled exception in bot callback %s", callback_name)
-            try:
-                await asyncio.to_thread(self.request, "POST", "bot/logs", {
-                    "level": "error", "event": "callback",
-                    "message": f"{callback_name}: {type(error).__name__}: {error}"[:2000],
-                    "details": {"callback": callback_name, "exception": type(error).__name__},
-                })
-            except Exception:
-                log.warning("Could not send callback error to Mountain", exc_info=True)
+            await self._report_runtime_error(error, "callback", callback_name)
             for handler in list(self._events.get("error", ())):
                 try:
                     if inspect.iscoroutinefunction(handler):
@@ -388,6 +394,7 @@ class Bot:
             except Exception as error:
                 log.warning("Gateway connection interrupted: %s", error)
                 if self._loop:
+                    asyncio.run_coroutine_threadsafe(self._report_runtime_error(error, "gateway"), self._loop)
                     asyncio.run_coroutine_threadsafe(self._dispatch("disconnect", error), self._loop)
             finally:
                 self._ready = False
