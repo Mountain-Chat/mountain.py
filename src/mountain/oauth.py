@@ -46,12 +46,14 @@ class OAuth2Client:
         """Return the consent URL and generated PKCE verifier."""
         if not isinstance(state, str) or len(state) < 16:
             raise ValueError("state must be a random string of at least 16 characters")
-        if not isinstance(redirect_uri, str) or not (
-            redirect_uri.startswith("https://")
-            or redirect_uri.startswith("http://localhost")
-            or redirect_uri.startswith("http://127.0.0.1")
-        ):
+        if not isinstance(redirect_uri, str):
+            raise ValueError("redirect_uri must be an absolute HTTPS URL")
+        callback = urlsplit(redirect_uri)
+        local_http = callback.scheme == "http" and callback.hostname in {"localhost", "127.0.0.1"}
+        if callback.scheme != "https" and not local_http:
             raise ValueError("redirect_uri must use HTTPS (HTTP is allowed for localhost)")
+        if not callback.netloc or callback.username or callback.password or callback.fragment:
+            raise ValueError("redirect_uri must be an absolute URL without credentials or fragments")
         requested = list(dict.fromkeys(scopes))
         if not requested or any(scope != "identify" for scope in requested):
             raise ValueError("supported user OAuth scopes are: identify")
