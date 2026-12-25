@@ -1,8 +1,6 @@
 # mountain.py
 
-The official Python bot SDK for [Mountain](https://mountain.rustdactyl.tech). Its
-bot lifecycle and event model follow the familiar discord.py style, with a small
-decorator-based command API.
+The official Python SDK for [Mountain](https://mountain.rustdactyl.tech). It includes the bot gateway client and a server-side OAuth2 client for third-party applications.
 
 ## Install
 
@@ -10,13 +8,45 @@ decorator-based command API.
 pip install mountain.py
 ```
 
-Put your bot token in a `.env` file (do not commit it). Bot API calls authenticate with `Authorization: Bot <token>`; the user `Bearer` scheme is not used for bot credentials:
+## User OAuth2 (Login with Mountain)
 
-```dotenv
-MOUNTAIN_BOT_TOKEN=mtc_your_bot_token
+Register an OAuth2 redirect URL in the Developer Portal and keep your client secret on your server. Mountain uses the authorization-code flow with S256 PKCE. The current user scope is `identify`.
+
+```python
+from mountain import OAuth2Client
+import secrets
+
+oauth = OAuth2Client("YOUR_CLIENT_ID", "YOUR_CLIENT_SECRET")
+
+# Save this verifier in the user's server-side session alongside state.
+state = secrets.token_urlsafe(32)
+url, verifier = oauth.authorization_url(
+    "https://example.com/auth/mountain/callback",
+    state=state,
+    scopes=("identify",),
+)
+# Redirect the browser to url.
+
+# In your callback, validate state against the session before exchanging code.
+tokens = oauth.exchange_code(
+    request.args["code"],
+    "https://example.com/auth/mountain/callback",
+    code_verifier=verifier,
+)
+user = oauth.fetch_current_user(tokens["access_token"])
+
+# Later, rotate the refresh token and store the returned replacement pair.
+tokens = oauth.refresh(tokens["refresh_token"])
+
+# Disconnect the application and invalidate the token pair.
+oauth.revoke(tokens["access_token"])
 ```
 
-## Quick start
+The SDK returns `(authorization_url, code_verifier)` from `authorization_url()`. Store both the state and verifier server-side; never trust a callback without checking the returned state. Access tokens expire after one hour and refresh tokens rotate when used. The client secret and tokens must never be shipped to browser JavaScript or committed to source control.
+
+## Bot quick start
+
+Bot credentials use the `Bot` authorization scheme and are separate from user OAuth Bearer tokens.
 
 ```python
 from mountain import Bot, Intents
@@ -28,75 +58,17 @@ def on_ready():
     print(f"Logged in as {bot.user['name']}")
 
 @bot.command("ping", "Check whether the bot is online")
-def ping(msg):
-    msg.reply("Pong!")
+def ping(ctx):
+    ctx.reply("Pong!")
 
 bot.run()
 ```
 
-For an existing asyncio application, use `await bot.start()` and later
-`await bot.close()`. `bot.run()` owns the event loop for ordinary scripts.
-
-## Events and commands
-
-Yapper-style synchronous commands and event decorators are supported:
-
-```python
-@bot.command("ping", "Check whether the bot is online")
-def ping(msg):
-    msg.reply("Pong!")
-
-@bot.on("message")
-def audit(msg):
-    print(msg.author_id, msg.args, msg.argv)
-```
-
-For async commands, `msg.reply("...")` safely schedules the reply on the bot event loop; `await msg.send("...")` is also available when you prefer explicit awaiting.
-
-- `@bot.event` registers a named `on_<event>` handler.
-- `@bot.listen("message")` registers an additional listener.
-- `@bot.command("name", "description")` registers a prefix command and publishes its name and description to Mountain when the bot starts.
-- Both synchronous and asynchronous callbacks are supported.
-- Callback exceptions are logged locally and sent to the bot's private runtime log in the developer portal; they do not terminate the gateway worker or prevent other listeners from running.
-
-The `Context` passed to a command exposes `ctx.message`, `ctx.author_id`,
-`ctx.channel_id`, `await ctx.send("...")`, and `ctx.reply("...")`.
-For synchronous Yapper-style callbacks, `ctx.reply()` schedules the reply and
-returns a Future. Replies preserve the referenced message, so the chat shows who
-the bot is replying to.
+For an existing asyncio application, use `await bot.start()` and later `await bot.close()`.
 
 ## REST resources
 
-Use async resource methods:
-
-- `await bot.fetch_current_user()`
-- `await bot.fetch_channels()`
-- `await bot.fetch_channel(channel_id)`
-- `await bot.fetch_messages(channel_id, limit=50)`
-- `await bot.send_message(channel_id, "Hello")`
-
-Bot current-user data is deliberately limited to the bot's ID, username, display
-name, owner ID, application name, and installation counts. It does not grant
-general access to human user profiles.
-
-## Gateway
-
-The SDK uses the Discord-style gateway envelope: Hello, Identify, Dispatch,
-Heartbeat, and Heartbeat ACK opcodes. The SDK manages heartbeats and reconnects
-with backoff. Message creation uses the REST API; gateway events are for realtime
-updates. Configure event groups with `Intents.default()` or `Intents.all()`.
-
-Callbacks may be synchronous or asynchronous. Their exceptions are isolated and logged; transient API login failures and gateway disconnects are retried with backoff.
-
-## Errors and development
-
-API errors expose `status`, `code`, and `message`. Gateway and callback errors
-are logged; transient gateway disconnects are retried automatically.
-
-```sh
-pip install -e ".[test]"
-pytest
-```
+Bot methods include `await bot.fetch_current_user()`, `await bot.fetch_channels()`, `await bot.fetch_channel(channel_id)`, `await bot.fetch_messages(channel_id)`, and `await bot.send_message(channel_id, "Hello")`.
 
 ## License
 
