@@ -104,12 +104,15 @@ class Bot:
         base_url: str = DEFAULT_BASE_URL,
         timeout: float = 15.0,
         command_prefix: str = "/",
+        prefix: str | None = None,
         intents: Intents | None = None,
     ) -> None:
         load_dotenv(Path.cwd() / ".env")
         self.base_url = normalize_base_url(base_url)
         self._token = token or os.getenv("MOUNTAIN_BOT_TOKEN")
         self.timeout = timeout
+        if prefix is not None:
+            command_prefix = prefix
         if not isinstance(command_prefix, str) or not command_prefix:
             raise ValueError("command_prefix must be a non-empty string")
         self.command_prefix = command_prefix
@@ -243,6 +246,10 @@ class Bot:
 
     def fetch_command_prefix(self) -> str:
         return self.request("GET", "bot")["command_prefix"]
+
+    def fetch_commands(self) -> list[dict[str, Any]]:
+        """Return the command catalog registered by this bot."""
+        return self.request("GET", "bot/commands")["commands"]
 
     def set_command_prefix(self, prefix: str) -> str:
         if not isinstance(prefix, str) or not 1 <= len(prefix) <= 8 or any(ch.isspace() for ch in prefix):

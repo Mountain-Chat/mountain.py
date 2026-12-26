@@ -37,7 +37,7 @@ def test_version_fallback_is_package_local():
     from mountain import _version
 
     package = Path(mountain.__file__).parent
-    assert _version.__version__ == "0.7.0"
+    assert _version.__version__ == "0.8.0"
     init_source = Path(mountain.__file__).read_text(encoding="utf-8")
     assert "tomllib" not in init_source and "tomli" not in init_source
     assert (package / "_version.py").is_file()
@@ -50,7 +50,7 @@ def test_sync_http_methods_and_default_base_url():
         assert method == "GET"
         assert url == "https://api.mountain.rustdactyl.tech/v1/auth/me"
         assert kwargs["headers"]["Authorization"] == f"Bot {TOKEN}"
-        assert kwargs["headers"]["User-Agent"] == "mountain.py/0.7.0"
+        assert kwargs["headers"]["User-Agent"] == "mountain.py/0.8.0"
         return Response({"id": "bot_1", "type": "bot", "scopes": []})
     with patch("mountain.client.requests.request", fake_request):
         assert bot.me()["type"] == "bot"
@@ -252,3 +252,16 @@ def test_bot_can_change_presence_while_gateway_is_connected():
 
     with pytest.raises(ValueError):
         asyncio.run(bot.change_presence("busy"))
+
+
+def test_fetch_commands_uses_bot_authorization_scheme():
+    bot = Bot(TOKEN)
+    payload = {"commands": [{"name": "ping", "description": "Check the bot", "options": []}]}
+    with patch("mountain.client.requests.request", return_value=Response(payload)) as request:
+        assert bot.fetch_commands() == payload["commands"]
+    assert request.call_args.kwargs["headers"]["Authorization"] == f"Bot {TOKEN}"
+
+
+def test_bot_accepts_legacy_prefix_keyword_alias():
+    bot = Bot(TOKEN, prefix="!")
+    assert bot.command_prefix == "!"
