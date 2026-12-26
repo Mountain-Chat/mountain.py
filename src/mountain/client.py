@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
 import logging
 import os
 import threading
@@ -117,6 +118,7 @@ class Bot:
         self._events: dict[str, list[Callable[..., Any]]] = {}
         self._commands: dict[str, Callable[..., Any]] = {}
         self._command_descriptions: dict[str, str] = {}
+        self._command_options: dict[str, list[dict[str, Any]]] = {}
         self._gateway: Gateway | None = None
         self._gateway_thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -299,8 +301,15 @@ class Bot:
         """Yapper-style event decorator; equivalent to @bot.listen(event_name)."""
         return self.listen(event_name)
 
-    def command(self, name: str | None = None, description: str = ""):
-        """Register a prefix command. Both async and sync callbacks are supported."""
+    def command(self, name: str | None = None, description: str = "", *,
+                options: list[dict[str, Any]] | None = None):
+        """Register a command and optional Discord-style application-command options.
+
+        Existing two-argument decorators remain unchanged. Options are metadata
+        sent to Mountain when the bot synchronizes its command registry.
+        """
+        normalized_options = _normalize_command_options(options or [])
+
         def decorator(callback: Callable[..., Any]) -> Callable[..., Any]:
             command_name = name or callback.__name__
             if (not command_name or len(command_name) > 32 or not command_name.isascii()
@@ -309,6 +318,7 @@ class Bot:
             key = command_name.lower()
             self._commands[key] = callback
             self._command_descriptions[key] = str(description or "")[:100]
+            self._command_options[key] = normalized_options
             if self._ready and self._loop is not None:
                 asyncio.run_coroutine_threadsafe(self._sync_commands(), self._loop)
             return callback
@@ -412,7 +422,7 @@ class Bot:
         commands = [{
             "name": name,
             "description": self._command_descriptions.get(name, ""),
-            "options": [],
+            "options": self._command_options.get(name, []),
         } for name in sorted(self._commands)]
         await asyncio.to_thread(self.request, "PUT", "bot/commands", {"commands": commands})
 
@@ -533,3 +543,25 @@ class Client(Bot):
         else:
             super().__init__(base_url_or_token or token, base_url=base_url, timeout=timeout,
                              command_prefix=command_prefix, intents=intents)
+
+
+def _normalize_command_options(options: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Validate and detach command option metadata before it is sent to the API."""
+    if not isinstance(options, list) or len(options) > 25:
+        raise ValueError("Command options must be a list containing at most 25 entries")
+    normalized: list[dict[str, Any]] = []
+    for option in options:
+        if not isinstance(option, dict):
+            raise TypeError("Each command option must be a dictionary")
+        name = option.get("name")
+        description = option.get("description", "")
+        if (not isinstance(name, str) or not name or len(name) > 32
+                or not name.isascii() or not all(ch.isalnum() or ch in "_-" for ch in name)
+                or not isinstance(description, str) or len(description) > 100):
+            raise ValueError("Command option names and descriptions are invalid")
+        try:
+            copied = json.loads(json.dumps(option))
+        except (TypeError, ValueError) as error:
+            raise TypeError("Command options must contain JSON-compatible values") from error
+        normalized.append(copied)
+    return normalized
