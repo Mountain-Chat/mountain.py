@@ -260,3 +260,8 @@ def test_fetch_commands_uses_bot_authorization_scheme():
     with patch("mountain.client.requests.request", return_value=Response(payload)) as request:
         assert bot.fetch_commands() == payload["commands"]
     assert request.call_args.kwargs["headers"]["Authorization"] == f"Bot {TOKEN}"
+
+
+def test_bot_accepts_legacy_prefix_keyword_alias():
+    bot = Bot(TOKEN, prefix="!")
+    assert bot.command_prefix == "!"
