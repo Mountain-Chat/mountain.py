@@ -241,6 +241,12 @@ class Bot:
         )
         return result["messages"]
 
+    def fetch_commands(self) -> list[dict[str, Any]]:
+        """Return the command definitions currently registered for this bot."""
+        result = self.request("GET", "bot/commands")
+        commands = result.get("commands", [])
+        return commands if isinstance(commands, list) else []
+
     def fetch_command_prefix(self) -> str:
         return self.request("GET", "bot")["command_prefix"]
 
