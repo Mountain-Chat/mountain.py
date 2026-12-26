@@ -252,3 +252,42 @@ def test_bot_can_change_presence_while_gateway_is_connected():
 
     with pytest.raises(ValueError):
         asyncio.run(bot.change_presence("busy"))
+
+
+
+def test_command_options_are_synced_without_changing_legacy_decorator_behavior():
+    import asyncio
+
+    bot = Bot(TOKEN)
+    captured = []
+
+    @bot.command("lookup", "Find a record", options=[{
+        "type": 3, "name": "query", "description": "Text to search", "required": True,
+    }])
+    async def lookup(ctx):
+        return ctx.args
+
+    @bot.command("ping", "Legacy command")
+    async def ping(ctx):
+        return ctx.reply("pong")
+
+    def fake_request(method, path, payload=None):
+        captured.append((method, path, payload))
+        return {"registered": len(payload["commands"])}
+
+    bot.request = fake_request
+    asyncio.run(bot._sync_commands())
+    assert captured[0][0:2] == ("PUT", "bot/commands")
+    commands = {item["name"]: item for item in captured[0][2]["commands"]}
+    assert commands["lookup"]["options"] == [{
+        "type": 3, "name": "query", "description": "Text to search", "required": True,
+    }]
+    assert commands["ping"]["options"] == []
+
+
+def test_command_options_reject_invalid_metadata():
+    bot = Bot(TOKEN)
+    with pytest.raises(ValueError):
+        bot.command("lookup", options=[{"name": "x" * 33}])
+    with pytest.raises(ValueError):
+        bot.command("lookup", options=[{"name": "x"}] * 26)
