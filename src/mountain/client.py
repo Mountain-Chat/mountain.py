@@ -244,6 +244,10 @@ class Bot:
     def fetch_command_prefix(self) -> str:
         return self.request("GET", "bot")["command_prefix"]
 
+    def fetch_commands(self) -> list[dict[str, Any]]:
+        """Return the command catalog registered by this bot."""
+        return self.request("GET", "bot/commands")["commands"]
+
     def set_command_prefix(self, prefix: str) -> str:
         if not isinstance(prefix, str) or not 1 <= len(prefix) <= 8 or any(ch.isspace() for ch in prefix):
             raise ValueError("prefix must be 1–8 non-whitespace characters")
