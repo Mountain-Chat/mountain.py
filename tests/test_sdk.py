@@ -50,7 +50,7 @@ def test_sync_http_methods_and_default_base_url():
         assert method == "GET"
         assert url == "https://api.mountain.rustdactyl.tech/v1/auth/me"
         assert kwargs["headers"]["Authorization"] == f"Bot {TOKEN}"
-        assert kwargs["headers"]["User-Agent"] == "mountain.py/0.7.0"
+        assert kwargs["headers"]["User-Agent"] == "mountain.py/0.8.0"
         return Response({"id": "bot_1", "type": "bot", "scopes": []})
     with patch("mountain.client.requests.request", fake_request):
         assert bot.me()["type"] == "bot"
