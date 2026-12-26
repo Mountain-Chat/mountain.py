@@ -104,12 +104,15 @@ class Bot:
         base_url: str = DEFAULT_BASE_URL,
         timeout: float = 15.0,
         command_prefix: str = "/",
+        prefix: str | None = None,
         intents: Intents | None = None,
     ) -> None:
         load_dotenv(Path.cwd() / ".env")
         self.base_url = normalize_base_url(base_url)
         self._token = token or os.getenv("MOUNTAIN_BOT_TOKEN")
         self.timeout = timeout
+        if prefix is not None:
+            command_prefix = prefix
         if not isinstance(command_prefix, str) or not command_prefix:
             raise ValueError("command_prefix must be a non-empty string")
         self.command_prefix = command_prefix
