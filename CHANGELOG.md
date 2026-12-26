@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Add `Bot.fetch_commands()` to inspect the command definitions registered for the authenticated bot.
+- Preserve the existing 0.7.0 client, gateway, and command APIs.
+
+
 ## 0.4.0
 
 - Replace the asynchronous aiohttp client with a synchronous requests-based HTTP client.
