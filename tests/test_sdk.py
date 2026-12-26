@@ -252,3 +252,11 @@ def test_bot_can_change_presence_while_gateway_is_connected():
 
     with pytest.raises(ValueError):
         asyncio.run(bot.change_presence("busy"))
+
+
+def test_fetch_commands_uses_bot_authorization_scheme():
+    bot = Bot(TOKEN)
+    payload = {"commands": [{"name": "ping", "description": "Check the bot", "options": []}]}
+    with patch("mountain.client.requests.request", return_value=Response(payload)) as request:
+        assert bot.fetch_commands() == payload["commands"]
+    assert request.call_args.kwargs["headers"]["Authorization"] == f"Bot {TOKEN}"
