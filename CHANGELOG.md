@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+- Add optional Discord-style command option metadata while keeping existing command decorators compatible.
+- Preserve the 0.7.0 HTTP, gateway, and event APIs.
+
+
 ## 0.4.0
 
 - Replace the asynchronous aiohttp client with a synchronous requests-based HTTP client.
