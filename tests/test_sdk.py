@@ -129,12 +129,12 @@ def test_urls_and_token_requirements():
 
 def test_bot_command_prefix_read_and_update():
     bot = Bot(TOKEN, base_url="https://custom.example/api")
-    def fake_request(method, url, payload=None):
+    def fake_request(method, url, **kwargs):
         assert url == "https://custom.example/api/v1/bot"
         if method == "GET":
             return Response({"command_prefix": "/"})
         assert method == "PATCH"
-        assert payload == {"command_prefix": "!"}
+        assert kwargs["json"] == {"command_prefix": "!"}
         return Response({"command_prefix": "!"})
     with patch("mountain.client.requests.request", fake_request):
         assert bot.fetch_command_prefix() == "/"
