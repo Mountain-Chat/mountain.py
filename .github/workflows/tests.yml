@@ -1,8 +1,9 @@
 name: Tests
 on:
-  push:
   pull_request:
-  workflow_dispatch:
+    branches: [main]
+  push:
+    branches: [main]
 jobs:
   test:
     runs-on: ubuntu-latest
