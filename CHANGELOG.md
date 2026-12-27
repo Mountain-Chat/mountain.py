@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- Add optional Discord-style command option metadata while keeping existing command decorators compatible.
+- Keep existing HTTP, gateway, and event APIs compatible.
+
 ## 0.7.1
 
 - Add optional Discord-style command option metadata while keeping existing command decorators compatible.
