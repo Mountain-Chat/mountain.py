@@ -1,4 +1,4 @@
-from mountain import Bot, Client, Context, Gateway, Intents
+from mountain import Bot, Client, Context, Gateway, Intents, __version__
 
 
 def test_public_imports_and_release_version():
