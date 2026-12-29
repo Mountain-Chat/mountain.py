@@ -3,6 +3,9 @@
 ## 0.8.0
 
 - Add `Bot.fetch_commands()` to inspect the command definitions registered for the authenticated bot.
+- Use the Discord-style `Authorization: Bot` scheme for bot REST requests.
+- Report bounded runtime diagnostics to Mountain; secrets are redacted server-side.
+- Add the legacy `prefix=` constructor alias alongside `command_prefix=`.
 - Preserve the existing 0.7.0 client, gateway, and command APIs.
 - Add optional Discord-style command option metadata while keeping existing command decorators compatible.
 - Keep existing HTTP, gateway, and event APIs compatible.

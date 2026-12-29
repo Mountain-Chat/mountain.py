@@ -68,7 +68,7 @@ For an existing asyncio application, use `await bot.start()` and later `await bo
 
 ## REST resources
 
-Bot methods include `await bot.fetch_current_user()`, `await bot.fetch_channels()`, `await bot.fetch_channel(channel_id)`, `await bot.fetch_messages(channel_id)`, and `await bot.send_message(channel_id, "Hello")`.
+Bot methods include `await bot.fetch_current_user()`, `await bot.fetch_channels()`, `await bot.fetch_channel(channel_id)`, `await bot.fetch_messages(channel_id)`, and `await bot.send_message(channel_id, "Hello")`. Use `bot.fetch_commands()` to inspect the command catalog synchronized by `@bot.command`. Bot REST requests use `Authorization: Bot <token>`; the gateway sends the same token in its Identify payload over the WebSocket.
 
 ## License
 
