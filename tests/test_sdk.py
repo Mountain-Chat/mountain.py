@@ -41,6 +41,7 @@ def test_version_fallback_is_package_local():
     init_source = Path(mountain.__file__).read_text(encoding="utf-8")
     assert "tomllib" not in init_source and "tomli" not in init_source
     assert (package / "_version.py").is_file()
+    assert isinstance(_version.__version__, str) and _version.__version__
 
 
 def test_sync_http_methods_and_default_base_url():
@@ -51,6 +52,7 @@ def test_sync_http_methods_and_default_base_url():
         assert url == "https://api.mountain.rustdactyl.tech/v1/auth/me"
         assert kwargs["headers"]["Authorization"] == f"Bot {TOKEN}"
         assert kwargs["headers"]["User-Agent"] == "mountain.py/0.8.0"
+        assert kwargs["headers"]["User-Agent"].startswith("mountain.py/")
         return Response({"id": "bot_1", "type": "bot", "scopes": []})
     with patch("mountain.client.requests.request", fake_request):
         assert bot.me()["type"] == "bot"
@@ -141,7 +143,6 @@ def test_bot_command_prefix_read_and_update():
         assert bot.set_command_prefix("!") == "!"
     with pytest.raises(ValueError):
         bot.set_command_prefix("two words")
-
 
 
 def test_bot_event_errors_are_isolated_and_later_listeners_continue():
@@ -236,7 +237,6 @@ def test_on_ready_handler_uses_standard_zero_argument_signature():
     assert seen == ["ready"]
 
 
-
 def test_bot_can_change_presence_while_gateway_is_connected():
     bot = Bot(TOKEN)
     calls = []
@@ -264,3 +264,39 @@ def test_bot_can_fetch_registered_command_definitions():
         return Response({"commands": [{"name": "ping", "description": "Check status", "options": []}]})
     with patch("mountain.client.requests.request", fake_request):
         assert bot.fetch_commands() == [{"name": "ping", "description": "Check status", "options": []}]
+def test_command_options_are_synced_without_changing_legacy_decorator_behavior():
+    import asyncio
+
+    bot = Bot(TOKEN)
+    captured = []
+
+    @bot.command("lookup", "Find a record", options=[{
+        "type": 3, "name": "query", "description": "Text to search", "required": True,
+    }])
+    async def lookup(ctx):
+        return ctx.args
+
+    @bot.command("ping", "Legacy command")
+    async def ping(ctx):
+        return ctx.reply("pong")
+
+    def fake_request(method, path, payload=None):
+        captured.append((method, path, payload))
+        return {"registered": len(payload["commands"])}
+
+    bot.request = fake_request
+    asyncio.run(bot._sync_commands())
+    assert captured[0][0:2] == ("PUT", "bot/commands")
+    commands = {item["name"]: item for item in captured[0][2]["commands"]}
+    assert commands["lookup"]["options"] == [{
+        "type": 3, "name": "query", "description": "Text to search", "required": True,
+    }]
+    assert commands["ping"]["options"] == []
+
+
+def test_command_options_reject_invalid_metadata():
+    bot = Bot(TOKEN)
+    with pytest.raises(ValueError):
+        bot.command("lookup", options=[{"name": "x" * 33}])
+    with pytest.raises(ValueError):
+        bot.command("lookup", options=[{"name": "x"}] * 26)
