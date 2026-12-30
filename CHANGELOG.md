@@ -2,6 +2,8 @@
 
 ## 0.8.0
 
+- Add `Bot.fetch_commands()` to inspect the command definitions registered for the authenticated bot.
+- Preserve the existing 0.7.0 client, gateway, and command APIs.
 - Add optional Discord-style command option metadata while keeping existing command decorators compatible.
 - Keep existing HTTP, gateway, and event APIs compatible.
 
