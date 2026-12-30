@@ -300,3 +300,9 @@ def test_command_options_reject_invalid_metadata():
         bot.command("lookup", options=[{"name": "x" * 33}])
     with pytest.raises(ValueError):
         bot.command("lookup", options=[{"name": "x"}] * 26)
+
+
+
+def test_bot_accepts_legacy_prefix_keyword_alias():
+    bot = Bot(TOKEN, prefix="!")
+    assert bot.command_prefix == "!"
